@@ -14,7 +14,9 @@ echo base > tracked
 git add tracked
 git commit -qm base
 git clone -q . "$tmp/client"
-git commit -qm upstream --allow-empty
+echo upstream > settings.local
+git add settings.local
+git commit -qm upstream
 upstream=$(git rev-parse HEAD)
 cd "$tmp/client"
 
@@ -47,6 +49,16 @@ git restore --staged --worktree tracked
 touch untracked
 assert_fetch_only untracked
 mv untracked "$tmp/"
+echo settings.local >> .git/info/exclude
+echo private > settings.local
+before=$(git rev-parse HEAD)
+if bash "$script" > "$tmp/collision.log" 2>&1; then
+  echo 'FAIL: fast-forward must stop before overwriting an ignored file' >&2
+  exit 1
+fi
+[[ $(git rev-parse HEAD) == "$before" && $(cat settings.local) == private ]]
+echo 'PASS: ignored file collision leaves HEAD and local contents untouched'
+mv settings.local "$tmp/"
 bash "$script"
 [[ $(git rev-parse HEAD) == "$upstream" && $(git branch --show-current) == main ]]
 echo 'PASS: clean main fast-forwards'

@@ -2,7 +2,7 @@
 # PreToolUse for Claude edits and Codex patches on protected branches.
 set -uo pipefail
 
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 BRANCH=$(git -C "$PROJECT_ROOT" branch --show-current 2>/dev/null || echo "")
 [[ "$BRANCH" != "main" && "$BRANCH" != "master" ]] && exit 0
 
@@ -10,7 +10,7 @@ FILE_PATHS=$(python3 "$PROJECT_ROOT/.scripts/edit-paths.py" check) || exit 2
 # Exit 2 + stderr is the blocking convention for CC PreToolUse hooks
 # (exit 1 is non-blocking and would let the write go through).
 while IFS= read -r FILE_PATH; do
-  if [[ "$FILE_PATH" == *"/src/"* || "$FILE_PATH" == src/* ]]; then
+  if [[ "$FILE_PATH" == "$PROJECT_ROOT/src/"* ]]; then
     {
       echo "BLOCKED: Cannot write to src/ directly on '$BRANCH'."
       echo "Create a feature branch before modifying source files:"

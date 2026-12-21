@@ -9,7 +9,8 @@ from pathlib import Path
 # Isolate Git from the invoking checkout, including when run by a commit hook.
 env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 with tempfile.TemporaryDirectory(prefix="hook test ") as folder:
-    root = Path(folder).resolve()
+    root = Path(folder).resolve() / "src/project"
+    root.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, env=env, check=True)
     scripts = root / ".scripts"
     scripts.mkdir()
@@ -51,6 +52,11 @@ with tempfile.TemporaryDirectory(prefix="hook test ") as folder:
         for command in ("git reset --hard", "rm -Rf folder", "git -C folder reset --hard"):
             guard = configured("PreToolUse", "Bash", command=command)
             assert guard.returncode == 2 and "BLOCKED" in guard.stderr, guard
+        # A src ancestor outside the checkout must not protect the entire repo.
+        docs = ({"patch": "*** Add File: ../docs/guide.md"} if edit == "apply_patch"
+                else {"file_path": "../docs/guide.md"})
+        allowed = configured("PreToolUse", edit, **docs)
+        assert allowed.returncode == 0, allowed
         for path in (target.name, str(target)):
             inputs = ({"patch": f"*** Update File: {path}"} if edit == "apply_patch"
                       else {"file_path": path})

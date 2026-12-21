@@ -14,7 +14,7 @@ if [[ -n "$changes" ]]; then
 elif [[ $(git rev-parse HEAD) == "$target" ]]; then
   echo "main is current."
 elif git merge-base --is-ancestor HEAD "$target"; then
-  git merge --ff-only --no-autostash "$target"
+  git merge --ff-only --no-autostash --no-overwrite-ignore "$target"
 else
   echo "Local main is ahead or divergent. Leaving it unchanged."
 fi
