@@ -33,6 +33,10 @@
 - **Visual Regression "Self-Checks"** – After a UI change, run a screenshot comparison test. If the visual diff is >5%, flag for human review.
 - Path alias: `@/*` → `src/*`.
 
+## Nested worktrees
+
+Exclude `.claude/worktrees/**` from test discovery, coverage and file watchers. For Vitest, extend `configDefaults.exclude` with that pattern to retain the built-in exclusions. Check the collected file list with a worktree present so a second checkout cannot duplicate tests.
+
 ## Design context
 
 Design decisions for this project are governed by `PRODUCT.md` (brand, users, principles) and `DESIGN.md` (tokens, typography, components) at the project root.

@@ -3,9 +3,8 @@
   "permissions": {
     "deny": [
       "Read(.next/**)",
-      "Write(.next/**)",
-      "Write(tsconfig.tsbuildinfo)",
-      "Write(*.tsbuildinfo)",
+      "Edit(.next/**)",
+      "Edit(*.tsbuildinfo)",
       "Read(**/node_modules/**)"
     ]
   },
@@ -16,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "root=\"$(git rev-parse --show-toplevel)\" || exit 2; bash \"$root/.scripts/check-branch.sh\""
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] || exit 2; cd \"$CLAUDE_PROJECT_DIR\" || exit 2; bash \"$CLAUDE_PROJECT_DIR/.scripts/check-branch.sh\""
           }
         ]
       },
@@ -25,17 +24,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "root=\"$(git rev-parse --show-toplevel)\" || exit 2; bash \"$root/.scripts/guard-destructive.sh\""
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] || exit 2; cd \"$CLAUDE_PROJECT_DIR\" || exit 2; bash \"$CLAUDE_PROJECT_DIR/.scripts/guard-destructive.sh\""
           }
         ]
       }
     ],
-    "UserPromptSubmit": [
+    "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "root=\"$(git rev-parse --show-toplevel)\" || exit 2; bash \"$root/.scripts/session-start.sh\""
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] || exit 0; cd \"$CLAUDE_PROJECT_DIR\" || exit 0; bash \"$CLAUDE_PROJECT_DIR/.scripts/session-start.sh\""
           }
         ]
       }
@@ -46,7 +45,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "root=\"$(git rev-parse --show-toplevel)\" || exit 2; bash \"$root/.scripts/auto-lint.sh\""
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] || exit 0; cd \"$CLAUDE_PROJECT_DIR\" || exit 0; bash \"$CLAUDE_PROJECT_DIR/.scripts/auto-lint.sh\""
           }
         ]
       }

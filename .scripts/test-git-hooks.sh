@@ -28,6 +28,13 @@ check() {
   fi
 }
 
+mkdir -p apps/web/src worker/SRC
+touch apps/web/src/nested.ts worker/SRC/upper.ts
+for file in apps/web/src/nested.ts worker/SRC/upper.ts; do
+  git add "$file"
+  check "blocks $file on main" 1 "$hooks/pre-commit"
+  git restore --staged "$file"
+done
 git mv src/file.ts docs/file.md
 check "blocks rename out of src on main" 1 "$hooks/pre-commit"
 git branch -m master

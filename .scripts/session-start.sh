@@ -1,27 +1,7 @@
 #!/usr/bin/env bash
-# session-start.sh — shared hook for Claude Code (UserPromptSubmit) and Codex (SessionStart).
-#
-# Outputs a session brief so the agent has full context before responding.
-# Gate: runs once per hour per project, keyed by flag in .scripts/.
-# CC fires this on every user prompt — the gate prevents repeated output.
-# Codex fires this once per SessionStart — the gate is harmless but keeps
-# both platforms behaving identically.
-
+# SessionStart runs independently for each Claude Code or Codex session.
 set -euo pipefail
-
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-
-# ── Session gate ───────────────────────────────────────────────────────────────
-SESSION_KEY=$(date +%Y%m%d%H)
-FLAG_DIR="$PROJECT_ROOT/.scripts"
-FLAG="$FLAG_DIR/.session-${SESSION_KEY}"
-
-if [[ -f "$FLAG" ]]; then
-  exit 0
-fi
-
-touch "$FLAG"
-find "$FLAG_DIR" -maxdepth 1 -name '.session-*' ! -name ".session-${SESSION_KEY}" -delete 2>/dev/null || true
 
 # ── Output brief ───────────────────────────────────────────────────────────────
 echo "<session-start-brief>"

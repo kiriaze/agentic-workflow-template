@@ -49,12 +49,12 @@ Apply to every task — these close the most common failure modes.
 - **Plan first** — map all touch points before writing when a change touches more than ~3 files.
 - **Plans live in this repo** — plans go in `docs/plans/`, task specs in `docs/tasks/`. Plan filename: `<verb>-<subject>.md` tied to the task. Never a global path, never a generated slug.
 - **Register at plan approval** — the moment a plan is approved, add the `AGENT_TASKS.md` row and spec file with an assignee. Never self-assign and implement in one step: state the assignment, get the normal go-ahead, then start.
-- **ALWAYS run quality gates before committing:** type-check, lint, test (use your project's commands).
+- **Run project gates** on all non-docs changes. Run shared workflow tests only for changes under `.scripts/`, `.codex/`, `.claude/` or `.git-hooks/`.
 - **Verify the baseline before building** — before implementing against an existing branch or task, run quality gates first. A red baseline is a finding to report, not a state to silently inherit.
 - **ALWAYS comment inline suppressions** — e.g. `@ts-ignore`, `# noqa`, `# type: ignore`; include the reason.
 - **ONE logical unit per commit** — prefix: `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`; subject ≤ 72 chars.
 - **ALWAYS use only the user's git identity** — omit `Co-Authored-By` and AI signatures.
-- **ALWAYS create a worktree before touching any `src/` file** — `git worktree add -b [branch] ".claude/worktrees/[branch]" origin/main`
+- **ALWAYS create a worktree before touching any `src/` file** — `bash .scripts/sync-main.sh --worktree [branch]`
 - **ALWAYS open a draft PR automatically when quality gates pass** — no prompting needed; human reviews and merges.
 - **ALWAYS remove the worktree and local branch after the PR is merged** — `git worktree remove .claude/worktrees/[branch] && git branch -d [branch]`
 - **ALWAYS update AGENT_TASKS.md on task state changes** — on completion: delete the spec file from `docs/tasks/`, remove the Active Tasks row, add one Completed Tasks row with the PR number.
@@ -97,7 +97,7 @@ Default: **`high`**. Escalate to **`xhigh`** only for:
 ## Project Init
 
 0. **If `.scaffold-backups/` exists** (upgrade) — `setup.sh` created `docs/tasks/TASK-000-adapt-scaffold.md` automatically. The session-start hook injects it; execute it before anything else. Claude reads the backups, fills in all `[fill in]` placeholders, creates `.scripts/quality-gates.sh` for the detected stack, and reports what was migrated. Skip on fresh projects.
-1. Once origin/main exists, run `bash .scripts/sync-main.sh` from the root. Only a clean main behind origin/main fast-forwards.
+1. Run `bash .scripts/sync-main.sh` from the root. Only a clean local default branch behind its remote fast-forwards.
 2. `git config core.hooksPath .git-hooks`
 3. Read `HANDOFF.md` — current task, next steps, known issues.
 4. Invoke `using-superpowers` — establish skill awareness.
@@ -113,7 +113,7 @@ Apply automatically — these are prescriptive, not suggestions.
 
 On your FIRST response of any session:
 1. Invoke `using-superpowers` via the Skill tool (no Skill tool → see `docs/model-tiers.md` fallbacks).
-2. The `UserPromptSubmit` hook injects HANDOFF.md and AGENT_TASKS.md, gated to once per hour. If no `<session-start-brief>` block is in context, read `HANDOFF.md` and `docs/AGENT_TASKS.md` directly. Acknowledge the current task and next steps.
+2. Claude Code and Codex use `SessionStart` to inject HANDOFF.md and AGENT_TASKS.md each session. If no `<session-start-brief>` block is in context, read `HANDOFF.md` and `docs/AGENT_TASKS.md` directly. Acknowledge the current task and next steps.
 3. Report `ready` or `in-progress` tasks from AGENT_TASKS.md.
 4. State your proposed next action and wait for confirmation.
 
@@ -169,8 +169,8 @@ _[Fill in after stack is chosen — e.g. "Hosted on Vercel — invoke `deploy-to
 - **Respect model floors and the complexity ceiling** in `docs/model-tiers.md` when delegating — exact file list, do-not-touch list, concrete acceptance criteria, no open-ended exploration.
 - Approved plan with independent tasks → invoke `subagent-driven-development`.
 - Implementation complete + quality gates pass → invoke `finishing-a-development-branch`.
-- Agents PUSH to branch; human reviews, approves, and merges to main.
-- Start each session with `bash .scripts/sync-main.sh` when origin/main exists.
+- Agents PUSH to branch; human reviews, approves, and merges to the default branch.
+- Start each session with `bash .scripts/sync-main.sh` from the repository root.
 
 ---
 

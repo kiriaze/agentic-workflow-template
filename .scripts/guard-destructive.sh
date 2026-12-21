@@ -3,7 +3,7 @@
 #
 # Blocks destructive shell commands pending explicit per-action user approval.
 # Pairs with the "Never destroy without approval" rule in AGENTS.md — the rule covers
-# everything; this hook mechanically stops the worst offenders.
+# everything. This hook is a mistake catcher, not a security boundary.
 #
 # CC    (Bash):  tool_input.command — string
 # Codex (Bash): tool_input.command — string or argv list
@@ -14,30 +14,101 @@
 set -uo pipefail
 
 PY=$(cat <<'PYEOF'
-import sys, json, re
+import json, os, re, shlex, sys
+
+
+def commands(text):
+    # Split simple shell lists and pipelines without evaluating any shell syntax.
+    # Aliases, expansions and arbitrary shell programs are outside this heuristic.
+    separators = ";&|()\n"
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=separators)
+    lexer.whitespace = " \t\r"
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    words = []
+    for token in lexer:
+        if token and all(c in separators for c in token):
+            if words:
+                yield words
+                words = []
+        else:
+            words.append(token)
+    if words:
+        yield words
+
+
+def reason(words):
+    while words and (re.match(r"^[A-Za-z_]\w*=", words[0]) or
+                     os.path.basename(words[0]) in ("sudo", "env", "command", "exec", "time", "xargs")):
+        words = words[1:]
+        while words and words[0].startswith("-"):
+            words = words[1:]
+    if not words:
+        return
+    name, args = os.path.basename(words[0]), words[1:]
+    if name in ("bash", "sh", "zsh", "dash") and len(args) >= 2 and re.fullmatch("-[a-zA-Z]*c", args[0]):
+        return scan(commands(args[1]))
+    if name == "find" and "-delete" in args:
+        return "find -delete"
+    if name == "git":
+        # Global options precede the subcommand. Some consume another token.
+        while args and args[0].startswith("-"):
+            takes_value = args[0] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env")
+            args = args[2 if takes_value else 1:]
+        if not args:
+            return
+        action, args = args[0], args[1:]
+    elif name != "rm":
+        return
+
+    options = args[:args.index("--")] if "--" in args else args
+    short = "".join(a[1:] for a in options if a.startswith("-") and not a.startswith("--"))
+    if name == "rm":
+        if "r" in short or "R" in short or "--recursive" in options:
+            return "rm with recursive delete"
+        return
+
+    force = "f" in short or "--force" in options
+    delete = "d" in short or "--delete" in options
+    if action == "reset" and "--hard" in options:
+        return "git reset --hard"
+    if action == "push":
+        if force or "--mirror" in options or any(a.split("=")[0] == "--force-with-lease" for a in options):
+            return "git push with force or mirror"
+        if delete or any(a.startswith(("+", ":")) for a in args):
+            return "git push with deletion or forced refspec"
+    if action == "clean" and (force or "d" in short or "x" in short):
+        return "git clean -f/-d/-x"
+    if action == "branch" and ("D" in short or (force and delete)):
+        return "git branch force delete"
+    if action == "checkout" and (force or "--" in args or "." in args):
+        return "git checkout with worktree changes"
+    if action == "restore" and ("W" in short or "--worktree" in options or
+                                ("S" not in short and "--staged" not in options)):
+        return "git restore working files"
+    if action == "stash" and args[:1] == ["clear"]:
+        return "git stash clear"
+    if action == "worktree" and args[:1] == ["remove"] and force:
+        return "git worktree remove --force"
+
+
+def scan(groups):
+    for words in groups:
+        label = reason(words)
+        if label:
+            return label
+
+
 try:
-    data = json.load(sys.stdin)
-    cmd = data.get('tool_input', {}).get('command', '')
+    cmd = json.load(sys.stdin).get("tool_input", {}).get("command", "")
     if isinstance(cmd, list):
-        cmd = ' '.join(str(c) for c in cmd)
-    # Strip quoted strings so text that merely mentions these commands (commit
-    # messages, echo output) does not false-positive. A destructive command hidden
-    # inside quotes (bash -c '...') is deliberate evasion, not an accident — the
-    # AGENTS.md rule covers it; this hook covers mistakes.
-    stripped = re.sub(r"'[^']*'", "''", cmd)
-    stripped = re.sub(r'"[^"]*"', '""', stripped)
-    patterns = [
-        (r'\brm\s+(-\S*\s+)*-\S*[rR]', 'rm with recursive delete'),
-        (r'\bgit\s+(?:-C\s+\S+\s+)*reset\s+(-\S*\s+)*--hard\b', 'git reset --hard'),
-        (r'\bgit\s+(?:-C\s+\S+\s+)*push\b[^|;&]*(\s--force(-with-lease)?\b|\s-f\b)', 'git push --force'),
-        (r'\bgit\s+(?:-C\s+\S+\s+)*clean\b[^|;&]*\s-\S*[fdx]', 'git clean -f/-d/-x'),
-        (r'\bgit\s+(?:-C\s+\S+\s+)*branch\s+(-\S*\s+)*-D\b', 'git branch -D (force delete)'),
-    ]
-    for pat, label in patterns:
-        if re.search(pat, stripped):
-            print(label + '|' + cmd)
-            break
-except Exception:
+        label = scan([cmd])
+        cmd = " ".join(shlex.quote(arg) for arg in cmd)
+    else:
+        label = scan(commands(cmd))
+    if label:
+        print(label + "|" + cmd)
+except (ValueError, AttributeError, TypeError):
     pass
 PYEOF
 )

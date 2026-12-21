@@ -6,6 +6,15 @@ unset $(git rev-parse --local-env-vars)
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# Use a fixture template so no local settings or worktrees are copied into tests.
+source_dir="$tmp/template"
+mkdir -p "$source_dir/.claude/worktrees/other" "$source_dir/.github/workflows"
+cp -R .scripts .git-hooks .codex docs *.md setup.sh "$source_dir/"
+cp .claude/settings.json "$source_dir/.claude/"
+cp .github/PULL_REQUEST_TEMPLATE.md "$source_dir/.github/"
+echo local > "$source_dir/.claude/settings.local.json"
+echo private > "$source_dir/.claude/worktrees/other/data"
+echo template-only > "$source_dir/.github/workflows/self-test.yml"
 for kind in fresh existing; do
   app="$tmp/$kind project"
   mkdir -p "$app/.scripts"
@@ -16,12 +25,23 @@ for kind in fresh existing; do
     chmod +x "$app/.scripts/quality-gates.sh"
     cp "$app/.scripts/quality-gates.sh" "$tmp/original"
   fi
-  bash setup.sh "$app" > "$tmp/$kind.log"
+  bash "$source_dir/setup.sh" "$app" > "$tmp/$kind.log"
   (
     cd "$app"
     bash .scripts/session-start.sh > "$tmp/brief"
-    git check-ignore -q .scripts/.session-* || { echo "Session marker visible in $kind project"; exit 1; }
+    test ! -e .claude/settings.local.json || { echo "Leaked local settings"; exit 1; }
+    test ! -e .claude/worktrees || { echo "Leaked worktree"; exit 1; }
+    test ! -e .github/workflows/self-test.yml || { echo "Leaked template CI"; exit 1; }
     git check-ignore -q .claude/worktrees/task/file
+    git check-ignore -q .claude/settings.local.json
+    python3 - <<'PYTEST'
+import json
+with open(".claude/settings.json") as settings:
+    rules = json.load(settings)["permissions"]["deny"]
+assert {"Edit(.next/**)", "Edit(*.tsbuildinfo)"} <= set(rules)
+assert "Edit(tsconfig.tsbuildinfo)" not in rules
+assert not any(rule.startswith("Write(") for rule in rules)
+PYTEST
     if [[ "$kind" == existing ]]; then
       grep -Fxq 'user-rule' .gitignore
       cmp "$tmp/original" .scripts/quality-gates.sh

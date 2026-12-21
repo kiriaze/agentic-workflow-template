@@ -217,8 +217,8 @@ copy_claude_static_assets() {
         continue
         ;;
 
-      skills)
-        # Skills are global; do not copy or symlink them into each project.
+      skills|worktrees|settings.local.json)
+        # Local tools, working files and machine permissions never ship.
         continue
         ;;
 
@@ -366,6 +366,8 @@ if [[ -d "$TEMPLATE_DIR/.github" ]]; then
   mkdir -p .github
   for gh_src in "$TEMPLATE_DIR/.github"/*; do
     gh_name="$(basename -- "$gh_src")"
+    # Template CI must never replace a downstream project’s workflows.
+    [[ "$gh_name" == workflows ]] && continue
     copy_with_backup "$gh_src" ".github/$gh_name"
     success "Copied .github/$gh_name"
   done
@@ -479,7 +481,7 @@ success "Created .gitignore"
 fi
 
 # Preserve project rules, including a final line without a newline.
-for rule in '.scaffold-backups/' '.scripts/.session-*' '.claude/worktrees/'; do
+for rule in '.claude/settings.local.json' '.scaffold-backups/' '.scripts/.session-*' '.claude/worktrees/'; do
   if ! grep -Fxq "$rule" .gitignore; then
     if [[ -s .gitignore && -n "$(tail -c 1 .gitignore)" ]]; then
       printf '\n' >> .gitignore

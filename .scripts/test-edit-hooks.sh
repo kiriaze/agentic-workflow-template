@@ -17,6 +17,8 @@ with tempfile.TemporaryDirectory(prefix="hook test ") as folder:
     for script in ("auto-lint.sh", "check-branch.sh", "edit-paths.py",
                    "session-start.sh", "guard-destructive.sh"):
         shutil.copy(script, scripts)
+    (root / ".codex").mkdir()
+    shutil.copy("../.codex/hooks.json", root / ".codex")
     (root / "package.json").touch()
     (root / "src").mkdir()
     target = root / "src/test file.ts"
@@ -30,25 +32,56 @@ with tempfile.TemporaryDirectory(prefix="hook test ") as folder:
     # Invoke the configured shell commands exactly as written. Destructive examples
     # are only JSON data supplied via stdin.
     nested = target.parent
-    for config, start, edit in [("../.codex/hooks.json", "SessionStart", "apply_patch"),
-                                ("../.claude/settings.json", "UserPromptSubmit", "Edit")]:
-        hooks = json.loads(Path(config).read_text())["hooks"]
+    outside = Path(folder).resolve()
+    unrelated = outside / "unrelated"
+    subprocess.run(["git", "init", "-q", unrelated], env=env, check=True)
+    (unrelated / ".scripts").mkdir()
+    (unrelated / "json.py").write_text("raise SystemExit(99)")
+    for script in scripts.glob("*.sh"):
+        (unrelated / ".scripts" / script.name).write_text("echo wrong-repo >&2; exit 99")
+    for config, edit in [("../.codex/hooks.json", "apply_patch"),
+                         ("../.claude/settings.json", "Edit")]:
+        settings = json.loads(Path(config).read_text())
+        hooks = settings["hooks"]
+        client = dict(env)
         if edit == "apply_patch":
-            assert any(group["matcher"] == "^Bash$" for group in hooks["PreToolUse"])
+            client.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            client["CLAUDE_PROJECT_DIR"] = str(root)
+        # Downstream projects can add matching hooks, including non-command handlers.
+        for event in ("PreToolUse", "PostToolUse", "SessionStart"):
+            hooks[event].insert(0, {"hooks": [{"type": "command", "command": "exit 98"},
+                                              {"type": "prompt"}]})
 
-        def configured(event, tool="", **inputs):
+        def configured(event, tool="", launch=nested, session=nested, **inputs):
+            script = {"SessionStart": "session-start", "PostToolUse": "auto-lint",
+                      "PreToolUse": "guard-destructive" if tool == "Bash" else "check-branch"}[event]
             commands = [hook["command"] for group in hooks[event]
-                        if re.search(group.get("matcher", ""), tool) for hook in group["hooks"]]
-            assert len(commands) == 1, commands
-            payload = {"cwd": str(nested), "tool_name": tool, "tool_input": inputs}
-            return subprocess.run(["sh", "-c", commands[0]], cwd=nested, env=env,
+                        for hook in group["hooks"]
+                        if hook.get("type") == "command" and
+                        hook["command"].endswith(f'/.scripts/{script}.sh"') and
+                        re.search(group.get("matcher", ""), tool)]
+            assert len(commands) == 1, (script, commands)
+            payload = {"cwd": str(session), "tool_name": tool, "tool_input": inputs}
+            return subprocess.run(["sh", "-c", commands[0]], cwd=launch, env=client,
                                   input=json.dumps(payload), text=True, capture_output=True)
 
-        # Session output is gated once per hour, so reset the fixture between clients.
-        for flag in scripts.glob(".session-*"):
-            flag.unlink()
-        brief = configured(start)
-        assert brief.returncode == 0 and "<session-start-brief>" in brief.stdout, brief
+        def change(path):
+            return ({"patch": f"*** Update File: {path}"} if edit == "apply_patch"
+                    else {"file_path": str(path)})
+
+        for launch in (nested, outside, unrelated):
+            brief = configured("SessionStart", launch=launch)
+            assert brief.returncode == 0 and "<session-start-brief>" in brief.stdout, brief
+            guard = configured("PreToolUse", "Bash", launch=launch, command="git reset --hard")
+            assert guard.returncode == 2 and "BLOCKED" in guard.stderr, guard
+            guard = configured("PreToolUse", edit, launch=launch, **change(target.name))
+            assert guard.returncode == 2 and str(target) in guard.stderr, guard
+            lint = configured("PostToolUse", edit, launch=launch, **change(target.name))
+            assert lint.returncode == 0 and lint.stdout.strip() == f"--fix -- {target}", lint
+        if edit == "apply_patch":
+            brief = configured("SessionStart", launch=unrelated, session=outside)
+            assert brief.returncode == 0 and not brief.stdout, brief
         for command in ("git reset --hard", "rm -Rf folder", "git -C folder reset --hard"):
             guard = configured("PreToolUse", "Bash", command=command)
             assert guard.returncode == 2 and "BLOCKED" in guard.stderr, guard
@@ -57,13 +90,33 @@ with tempfile.TemporaryDirectory(prefix="hook test ") as folder:
                 else {"file_path": "../docs/guide.md"})
         allowed = configured("PreToolUse", edit, **docs)
         assert allowed.returncode == 0, allowed
-        for path in (target.name, str(target)):
-            inputs = ({"patch": f"*** Update File: {path}"} if edit == "apply_patch"
-                      else {"file_path": path})
-            guard = configured("PreToolUse", edit, **inputs)
-            assert guard.returncode == 2 and str(target) in guard.stderr, guard
-            lint = configured("PostToolUse", edit, **inputs)
-            assert lint.returncode == 0 and lint.stdout.strip() == f"--fix -- {target}", lint
+        for path in (target, root / "apps/web/src/new/index.ts", root / "SRC/new.ts"):
+            guard = configured("PreToolUse", edit, **change(path))
+            assert guard.returncode == 2 and str(path) in guard.stderr, guard
+
+        def git(*args):
+            subprocess.run(["git", *args], cwd=root, env=env, check=True)
+        feature = outside / "feature"
+        if not feature.exists():
+            git("config", "core.hooksPath", "/dev/null")
+            git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                "-c", "commit.gpgSign=false", "commit", "-qm", "seed", "--allow-empty")
+            git("worktree", "add", "-q", "-b", "feature", feature)
+        assert configured("PreToolUse", edit, **change(feature / "src/new.ts")).returncode == 0
+        # The script checkout can be on a feature branch while the target is protected.
+        git("branch", "-m", "master")
+        shutil.copytree(scripts, feature / ".scripts", dirs_exist_ok=True)
+        previous = client.get("CLAUDE_PROJECT_DIR")
+        if previous:
+            client["CLAUDE_PROJECT_DIR"] = str(feature)
+        else:
+            shutil.copytree(root / ".codex", feature / ".codex")
+        guard = configured("PreToolUse", edit, launch=feature, session=feature,
+                           **change(root / "apps/web/src/new/index.ts"))
+        assert guard.returncode == 2 and "master" in guard.stderr, guard
+        if previous:
+            client["CLAUDE_PROJECT_DIR"] = previous
+        git("branch", "-m", "main")
 
     def run(name, payload, **extra):
         return subprocess.run(["bash", scripts / name], input=payload, cwd=root, text=True,

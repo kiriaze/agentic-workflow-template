@@ -78,9 +78,10 @@ Agents follow this workflow on every task automatically.
 
 **1. Run the startup command manually from the repository root.**
 
-It fetches `origin/main` and fast-forwards only a clean local `main` that is behind.
+The helper reads the default branch from the remote HEAD and fetches that branch.
+Only a clean local checkout of that branch can fast-forward.
 Feature branches, detached HEAD, dirty checkouts and divergent branches stay unchanged.
-If the fetch fails, resolve it before creating a worktree.
+Resolve any remote errors before creating a worktree. Without an origin or with an empty origin, startup leaves the checkout unchanged.
 
 ```bash
 bash .scripts/sync-main.sh
@@ -89,9 +90,11 @@ bash .scripts/sync-main.sh
 **2. Create a separate worktree for a new task.** Resume existing tasks in their assigned worktrees.
 
 ```bash
-git worktree add -b [branch-name] ".claude/worktrees/[branch-name]" origin/main
+bash .scripts/sync-main.sh --worktree [branch-name]
 cd ".claude/worktrees/[branch-name]"
 ```
+
+The helper runs `git worktree add --no-track` from the fetched default branch so a task never tracks that branch. Without an origin or with an empty origin, it uses local `HEAD`. Create an initial commit first in a new repository.
 
 Branch examples
 
@@ -121,7 +124,7 @@ EOF
 )"
 ```
 
-**5. Agents do not merge into main. A human reviews, approves, and merges.**
+**5. Agents do not merge into the default branch. A human reviews, approves, and merges.**
 
 **6. After human merges:** clean up the worktree and local branch, then refresh from origin:
 ```bash
@@ -131,7 +134,7 @@ bash .scripts/sync-main.sh
 ```
 
 **7. Exception — trivial changes** (typo, config value, single-line non-logic edit, docs):
-Commit directly to main and push immediately. No branch or PR needed. State "No plan needed: <reason>" (see `AGENTS.md` § Workflow).
+Commit directly to the default branch and push immediately. No branch or PR needed. State "No plan needed: <reason>" (see `AGENTS.md` § Workflow).
 
 ---
 

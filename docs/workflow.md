@@ -10,7 +10,7 @@ How the human engineer, Claude Code (CC), and Codex work together in this codeba
 |---|---|---|---|
 | **Human** | You | Context, taste, final decisions | Write boilerplate |
 | **Claude Code** | Interactive CLI session | Planning, design, review, orchestration, debugging, UX judgment | Run unattended jobs |
-| **Codex** | OpenAI Codex (background agent) | Isolated implementation of scoped specs | Plan, design, merge to main |
+| **Codex** | OpenAI Codex (background agent) | Isolated implementation of scoped specs | Plan, design, merge to the default branch |
 
 CC is your primary collaborator. Codex is a specialized implementer — it receives a precise spec and executes it in isolation.
 
@@ -93,7 +93,7 @@ Quality gates (mandatory for all PRs):
 - `npm run lint` — clean
 - `npm test` — all pass
 
-**Automated enforcement:** Once your stack is chosen, create `.scripts/quality-gates.sh` with your project's lint/typecheck/test commands. For non-documentation commits the hook runs `bash .scripts/workflow-gates.sh` first, then the executable project gate if present. Keep stack commands in the project gate so template updates can replace the shared tests safely. Example:
+**Automated enforcement:** Once your stack is chosen, create `.scripts/quality-gates.sh` with your project's lint/typecheck/test commands. The hook runs shared tests via `bash .scripts/workflow-gates.sh` only for changes under `.scripts/`, `.codex/`, `.claude/` or `.git-hooks/`. Every non-documentation commit runs the executable project gate if present. Keep stack commands in the project gate so template updates can replace the shared tests safely. Example:
 
 ```sh
 #!/bin/sh
@@ -102,7 +102,7 @@ npm run lint && npx tsc --noEmit && npm test
 
 Make it executable: `chmod +x .scripts/quality-gates.sh`. AI will create this file during scaffold adaptation (TASK-000) or when you ask it to once your stack is known.
 
-Docs-only commits (every staged file is markdown or under `docs/`/`.github/`) skip the gates — they can't affect build or tests, and skipping them removes the friction that fuels over-ceremony. Anything touching code, configs, or dependencies runs the full gates.
+Docs-only commits (every staged file is markdown or under `docs/`/`.github/`) skip the gates — they can't affect build or tests, and skipping them removes the friction that fuels over-ceremony. Code, configuration and dependency changes run the project gates.
 
 Skill invocations (as applicable):
 - CC runs `simplify`, `security-review`, and `impeccable:audit` where appropriate.
@@ -136,7 +136,7 @@ Skill invocations (as applicable):
 
 ### 6. Ship
 - CC (or Codex) opens a PR via `gh pr create`.
-- **Human reviews, approves, and merges on GitHub.** Neither CC nor Codex merges to main.
+- **Human reviews, approves, and merges on GitHub.** Neither CC nor Codex merges to the default branch.
 - Branch is deleted on merge.
 
 ---
@@ -160,7 +160,7 @@ Skill invocations (as applicable):
 ### Manual (requires your action)
 | Task | Why manual |
 |---|---|
-| Merge PRs | Human judgment; agents never touch main |
+| Merge PRs | Human judgment; agents never merge to the default branch |
 | Supabase migrations | Run in Supabase dashboard SQL editor |
 | Deploy to production | `vercel deploy` or Vercel CI on merge |
 | Feature tooling decisions (Canny, Frill, etc.) | Product judgment |
@@ -170,6 +170,8 @@ Skill invocations (as applicable):
 ---
 
 ## Session Lifecycle
+
+Claude Code and Codex inject the handoff and task list through `SessionStart` each session. If the brief is missing, read `HANDOFF.md` and `docs/AGENT_TASKS.md` directly.
 
 ```mermaid
 sequenceDiagram
@@ -260,7 +262,7 @@ CC is responsible for flagging when docs are stale and proposing updates as part
 # [fill in] type-check
 
 # Git
-bash .scripts/sync-main.sh   # Always pull fresh before starting
+bash .scripts/sync-main.sh   # Fetch the default branch and fast-forward only if safe
 gh pr create --title "..." --body "..."    # Open a PR (CC does this; human merges)
 
 # Context management

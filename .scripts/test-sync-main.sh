@@ -56,11 +56,11 @@ if bash "$script" > "$tmp/collision.log" 2>&1; then
   echo 'FAIL: fast-forward must stop before overwriting an ignored file' >&2
   exit 1
 fi
-[[ $(git rev-parse HEAD) == "$before" && $(cat settings.local) == private ]]
+[[ $(git rev-parse HEAD) == "$before" && $(cat settings.local) == private ]] || { echo "FAIL at line $LINENO" >&2; exit 1; }
 echo 'PASS: ignored file collision leaves HEAD and local contents untouched'
 mv settings.local "$tmp/"
 bash "$script"
-[[ $(git rev-parse HEAD) == "$upstream" && $(git branch --show-current) == main ]]
+[[ $(git rev-parse HEAD) == "$upstream" && $(git branch --show-current) == main ]] || { echo "FAIL at line $LINENO" >&2; exit 1; }
 echo 'PASS: clean main fast-forwards'
 assert_fetch_only current
 git commit -qm local --allow-empty
@@ -68,3 +68,57 @@ assert_fetch_only ahead
 git -C "$tmp/origin" commit -qm divergent --allow-empty
 upstream=$(git -C "$tmp/origin" rev-parse HEAD)
 assert_fetch_only divergent
+
+for default in master release/stable; do
+  git -C "$tmp/origin" switch -qc "$default"
+  git -C "$tmp/origin" commit -qm "$default" --allow-empty
+  git clone -q "$tmp/origin" "$tmp/$default"
+  cd "$tmp/$default"
+  git remote set-head origin -d
+  git -C "$tmp/origin" commit -qm newer --allow-empty
+  bash "$script"
+  [[ $(git rev-parse HEAD) == "$(git -C "$tmp/origin" rev-parse HEAD)" ]] || { echo "FAIL at line $LINENO" >&2; exit 1; }
+  git switch -qc task
+  git commit -qm task --allow-empty
+  before=$(git rev-parse HEAD)
+  git -C "$tmp/origin" commit -qm latest --allow-empty
+  bash "$script" --worktree feat/new
+  [[ $(git rev-parse HEAD) == "$before" ]] || { echo "FAIL at line $LINENO" >&2; exit 1; }
+  [[ $(git -C .claude/worktrees/feat/new rev-parse HEAD) == "$(git -C "$tmp/origin" rev-parse HEAD)" ]] || { echo "FAIL at line $LINENO" >&2; exit 1; }
+  [[ -z $(git for-each-ref --format='%(upstream)' refs/heads/feat/new) ]] || { echo "FAIL at line $LINENO" >&2; exit 1; }
+  echo "PASS: $default sync and independent task worktree without origin/HEAD"
+done
+
+git init -q -b trunk "$tmp/local"
+cd "$tmp/local"
+bash "$script"
+if bash "$script" --worktree feat/new; then
+  echo 'FAIL: creating a worktree requires an initial commit' >&2
+  exit 1
+fi
+git commit -qm seed --allow-empty
+bash "$script" --worktree feat/new
+[[ $(git -C .claude/worktrees/feat/new rev-parse HEAD) == "$(git rev-parse HEAD)" ]] || { echo "FAIL at line $LINENO" >&2; exit 1; }
+echo 'PASS: local-only startup and worktree after initial commit'
+git remote add origin "$tmp/missing"
+if bash "$script" --worktree feat/offline 2>/dev/null; then
+  echo 'FAIL: unreachable origin must not silently use local HEAD' >&2
+  exit 1
+fi
+echo 'PASS: unreachable origin blocks worktree creation'
+
+git init -q --bare "$tmp/empty"
+git remote set-url origin "$tmp/empty"
+bash "$script" --worktree feat/empty
+[[ $(git -C .claude/worktrees/feat/empty rev-parse HEAD) == "$(git rev-parse HEAD)" ]] || exit 1
+echo 'PASS: empty origin uses local HEAD'
+git remote set-url origin "$tmp/origin"
+git init -q -b release/stable "$tmp/unborn"
+cd "$tmp/unborn"
+git remote add origin "$tmp/origin"
+bash "$script"
+if git rev-parse --verify --quiet HEAD >/dev/null; then
+  echo 'FAIL: fetching must leave an unborn checkout alone' >&2
+  exit 1
+fi
+echo 'PASS: remote fetch leaves unborn checkout alone'

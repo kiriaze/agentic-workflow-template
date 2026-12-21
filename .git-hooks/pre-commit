@@ -12,7 +12,7 @@ BRANCH=$(git branch --show-current 2>/dev/null || echo "")
 # ── Branch protection ─────────────────────────────────────────────────────────
 if [ "$BRANCH" = "main" ] || [ "$BRANCH" = "master" ]; then
   # Include the deleted side of renames and let Git match quoted paths.
-  STAGED_SRC=$(git diff --cached --no-renames --name-only -- src/) || exit 1
+  STAGED_SRC=$(git diff --cached --no-renames --name-only -- ':(glob,icase)**/src/**') || exit 1
 
   if [ -n "$STAGED_SRC" ]; then
     echo ""
@@ -22,7 +22,7 @@ if [ "$BRANCH" = "main" ] || [ "$BRANCH" = "master" ]; then
     echo "$STAGED_SRC" | sed 's/^/  - /'
     echo ""
     echo "Create a feature branch first:"
-    echo "  git checkout -b feat/<task-name>"
+    echo "  bash .scripts/sync-main.sh --worktree feat/task-name"
     echo ""
     exit 1
   fi
@@ -67,7 +67,8 @@ if [ "$DOCS_ONLY" -eq 1 ]; then
 fi
 
 # Keep the shared tests independent of any stack-specific gate a project supplies.
-if [ -f ".scripts/workflow-gates.sh" ]; then
+if [ -f ".scripts/workflow-gates.sh" ] &&
+   ! git diff --cached --quiet --no-renames -- .scripts/ .claude/ .codex/ .git-hooks/; then
   bash .scripts/workflow-gates.sh || exit 1
 fi
 if [ -f ".scripts/quality-gates.sh" ] && [ -x ".scripts/quality-gates.sh" ]; then

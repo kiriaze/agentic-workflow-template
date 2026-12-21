@@ -23,5 +23,5 @@ with tempfile.TemporaryDirectory(prefix="project with spaces ") as folder:
     brief = subprocess.check_output(["bash", hook], text=True)
     assert all(task in brief for task in ("TASK-01", "TASK-02", "TASK-03")), brief
     assert "TASK-04" not in brief and "**Status:**" not in brief, brief
-    assert not subprocess.check_output(["bash", hook])
+    assert subprocess.check_output(["bash", hook], text=True) == brief, "second session lost its brief"
 PY

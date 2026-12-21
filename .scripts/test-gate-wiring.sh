@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix="gate fixture ") as directory:
     project = scripts / "quality-gates.sh"
     project.write_text("#!/bin/sh\necho project >> runs\n")
     project.chmod(0o755)
-    suites = ["session-start", "edit-hooks", "git-hooks", "sync-main", "gate-wiring"]
+    suites = ["session-start", "edit-hooks", "shell-guard", "git-hooks", "sync-main", "gate-wiring"]
     for name in suites:
         stub = scripts / f"test-{name}.sh"
         stub.write_text(f'#!/bin/sh\necho {name} >> runs\ntest "$FAIL" != {name}\n')
@@ -32,6 +32,12 @@ with tempfile.TemporaryDirectory(prefix="gate fixture ") as directory:
         return git("-c", "core.hooksPath=.git-hooks", "-c", "user.name=Test",
                    "-c", "user.email=test@example.invalid", "-c", "commit.gpgSign=false",
                    "commit", "-m", "test: verify gates", fail=fail)
+    ordinary = commit("edit-hooks")
+    assert ordinary.returncode == 0, "app commits must skip shared self-tests"
+    log = root / "runs"
+    assert log.read_text().splitlines() == ["project"]
+    log.write_text("")
+    git("add", ".scripts/test-edit-hooks.sh").check_returncode()
     blocked = commit("edit-hooks")
     assert blocked.returncode != 0, "commit accepted a failing workflow suite"
     log = root / "runs"

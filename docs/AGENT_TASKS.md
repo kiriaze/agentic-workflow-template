@@ -80,9 +80,8 @@ Create `docs/tasks/TASK-NNN.md` with this structure, then add one row to Active 
 ## Setup steps
 
 \`\`\`bash
-bash .scripts/sync-main.sh
-# For new work only. Resume existing tasks in their assigned worktrees.
-git worktree add -b [branch-name] ".claude/worktrees/[branch-name]" origin/main
+# For new work only. For resumed work, run bash .scripts/sync-main.sh in the assigned worktree.
+bash .scripts/sync-main.sh --worktree [branch-name]
 cd ".claude/worktrees/[branch-name]"
 \`\`\`
 
