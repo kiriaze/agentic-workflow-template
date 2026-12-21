@@ -37,7 +37,15 @@ fi
 echo ""
 echo "## Active AGENT_TASKS"
 if [[ -f "$PROJECT_ROOT/docs/AGENT_TASKS.md" ]]; then
-  ACTIVE=$(grep -B2 -A12 'Status.*`ready`\|Status.*`in-progress`' "$PROJECT_ROOT/docs/AGENT_TASKS.md" 2>/dev/null || true)
+  ACTIVE=$(awk -F '|' '
+    /^## Active Tasks[[:space:]]*$/ { active=1; next }
+    /^## / { active=0 }
+    active && $2 ~ /TASK-/ {
+      row=$0
+      gsub(/[`[:space:]]/, "", $4)
+      if ($4 ~ /^(ready|in-progress|review)$/) print row
+    }
+  ' "$PROJECT_ROOT/docs/AGENT_TASKS.md")
   if [[ -n "$ACTIVE" ]]; then
     echo "$ACTIVE"
   else
@@ -54,7 +62,7 @@ if [[ -f "$ROSTER" ]]; then
   python3 -c "
 import json, datetime, sys
 try:
-    data = json.load(open('$ROSTER'))
+    data = json.load(open(sys.argv[1]))
     lv = data.get('last_verified')
     if not lv:
         print('(agent-roster.json has no last_verified field — add one and verify model IDs)')
@@ -66,7 +74,7 @@ try:
         print(f'(roster verified {age} days ago — OK)')
 except Exception:
     print('(could not read agent-roster.json freshness)')
-" 2>/dev/null || echo "(could not read agent-roster.json freshness)"
+" "$ROSTER" 2>/dev/null || echo "(could not read agent-roster.json freshness)"
 else
   echo "(docs/agent-roster.json not found)"
 fi

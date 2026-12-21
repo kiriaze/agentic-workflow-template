@@ -83,9 +83,10 @@ src/components/dashboard/DashboardView.tsx — add "load more" trigger
 ### Setup steps
 
 ```bash
-git fetch origin
-git checkout main && git pull origin main
-git checkout -b feat/reviews-pagination
+bash .scripts/sync-main.sh
+# For new work only. Resume existing tasks in their assigned worktrees.
+git worktree add -b feat/reviews-pagination ".claude/worktrees/feat/reviews-pagination" origin/main
+cd ".claude/worktrees/feat/reviews-pagination"
 ```
 
 ### Completion steps

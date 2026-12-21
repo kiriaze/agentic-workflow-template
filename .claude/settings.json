@@ -4,6 +4,7 @@
     "deny": [
       "Read(.next/**)",
       "Write(.next/**)",
+      "Write(tsconfig.tsbuildinfo)",
       "Write(*.tsbuildinfo)",
       "Read(**/node_modules/**)"
     ]
@@ -15,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \".scripts/check-branch.sh\""
+            "command": "root=\"$(git rev-parse --show-toplevel)\" || exit 2; bash \"$root/.scripts/check-branch.sh\""
           }
         ]
       },
@@ -24,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \".scripts/guard-destructive.sh\""
+            "command": "root=\"$(git rev-parse --show-toplevel)\" || exit 2; bash \"$root/.scripts/guard-destructive.sh\""
           }
         ]
       }
@@ -34,7 +35,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \".scripts/session-start.sh\""
+            "command": "root=\"$(git rev-parse --show-toplevel)\" || exit 2; bash \"$root/.scripts/session-start.sh\""
           }
         ]
       }
@@ -45,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \".scripts/auto-lint.sh\""
+            "command": "root=\"$(git rev-parse --show-toplevel)\" || exit 2; bash \"$root/.scripts/auto-lint.sh\""
           }
         ]
       }

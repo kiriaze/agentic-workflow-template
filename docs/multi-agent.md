@@ -76,13 +76,25 @@ The **Reviewer** receives: original spec + diff — not the full conversation hi
 
 Agents follow this workflow on every task automatically.
 
-**1. Before starting any work — pull fresh:**
+**1. Run the startup command manually from the repository root.**
+
+It fetches `origin/main` and fast-forwards only a clean local `main` that is behind.
+Feature branches, detached HEAD, dirty checkouts and divergent branches stay unchanged.
+If the fetch fails, resolve it before creating a worktree.
+
 ```bash
-git fetch origin
-git pull origin main
+bash .scripts/sync-main.sh
 ```
 
-**2. Work in an isolated branch (via worktree):**
+**2. Create a separate worktree for a new task.** Resume existing tasks in their assigned worktrees.
+
+```bash
+git worktree add -b [branch-name] ".claude/worktrees/[branch-name]" origin/main
+cd ".claude/worktrees/[branch-name]"
+```
+
+Branch examples
+
 ```
 feat/short-description   # new features
 fix/short-description    # bug fixes
@@ -111,11 +123,11 @@ EOF
 
 **5. Agents do not merge into main. A human reviews, approves, and merges.**
 
-**6. After human merges:** clean up the worktree and local branch, then pull fresh from main:
+**6. After human merges:** clean up the worktree and local branch, then refresh from origin:
 ```bash
 git worktree remove .claude/worktrees/[branch-name]
 git branch -d [branch-name]
-git fetch origin && git pull origin main
+bash .scripts/sync-main.sh
 ```
 
 **7. Exception — trivial changes** (typo, config value, single-line non-logic edit, docs):

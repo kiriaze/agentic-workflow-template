@@ -20,7 +20,7 @@ A universal scaffold for AI-agent-driven development. Sets up the full multi-age
 | `docs/model-tiers.md` | Model floors per task type, skill-less fallback prompts for every skill step, task-decomposition rules + complexity ceiling for mid/small models |
 | `docs/plans/` | `planning-template.md` + filled-in `example-plan.md` for Orchestrator → Implementer handoffs |
 | `docs/tasks/` | One spec file per active task (`TASK-NNN.md`); deleted on merge — PR history is the record |
-| `.gitignore` | Sane defaults — created only if missing, never overwritten |
+| `.gitignore` | Keeps existing rules and adds ignores for backups, session markers and worktrees |
 
 ## Usage
 
@@ -118,3 +118,11 @@ docs/
     example-plan.md               ← Filled-in example plan
   tasks/                          ← Individual task spec files (TASK-NNN.md); empty at scaffold time
 ```
+
+
+## Checking workflow changes
+
+Run `bash .scripts/workflow-gates.sh` for hook, commit and synchronization tests.
+Run `bash tests/setup-workflow.sh` to test fresh and existing projects in temporary directories.
+Generated projects run the shared suite before any executable project-specific quality gate on non-documentation commits.
+Once origin/main exists, `bash .scripts/sync-main.sh` fetches it and only fast-forwards a clean main checkout.

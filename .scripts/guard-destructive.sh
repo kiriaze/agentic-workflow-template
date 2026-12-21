@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# guard-destructive.sh — shared PreToolUse hook for Claude Code (Bash) and Codex (shell).
+# guard-destructive.sh — shared PreToolUse hook for Claude Code (Bash) and Codex (Bash).
 #
 # Blocks destructive shell commands pending explicit per-action user approval.
 # Pairs with the "Never destroy without approval" rule in AGENTS.md — the rule covers
 # everything; this hook mechanically stops the worst offenders.
 #
 # CC    (Bash):  tool_input.command — string
-# Codex (shell): tool_input.command — string or argv list
+# Codex (Bash): tool_input.command — string or argv list
 #
 # Exit 2 + stderr is the blocking convention for CC PreToolUse hooks
 # (exit 1 is non-blocking and would let the command run).
@@ -27,11 +27,11 @@ try:
     stripped = re.sub(r"'[^']*'", "''", cmd)
     stripped = re.sub(r'"[^"]*"', '""', stripped)
     patterns = [
-        (r'\brm\s+(-\S*\s+)*-\S*r', 'rm with recursive delete'),
-        (r'\bgit\s+reset\s+(-\S*\s+)*--hard\b', 'git reset --hard'),
-        (r'\bgit\s+push\b[^|;&]*(\s--force(-with-lease)?\b|\s-f\b)', 'git push --force'),
-        (r'\bgit\s+clean\b[^|;&]*\s-\S*[fdx]', 'git clean -f/-d/-x'),
-        (r'\bgit\s+branch\s+(-\S*\s+)*-D\b', 'git branch -D (force delete)'),
+        (r'\brm\s+(-\S*\s+)*-\S*[rR]', 'rm with recursive delete'),
+        (r'\bgit\s+(?:-C\s+\S+\s+)*reset\s+(-\S*\s+)*--hard\b', 'git reset --hard'),
+        (r'\bgit\s+(?:-C\s+\S+\s+)*push\b[^|;&]*(\s--force(-with-lease)?\b|\s-f\b)', 'git push --force'),
+        (r'\bgit\s+(?:-C\s+\S+\s+)*clean\b[^|;&]*\s-\S*[fdx]', 'git clean -f/-d/-x'),
+        (r'\bgit\s+(?:-C\s+\S+\s+)*branch\s+(-\S*\s+)*-D\b', 'git branch -D (force delete)'),
     ]
     for pat, label in patterns:
         if re.search(pat, stripped):
@@ -49,7 +49,7 @@ else
   # or quote-stripping — cruder (quoted mentions may false-positive), but a guard
   # must not fail open just because its parser is missing.
   INPUT=$(cat)
-  if printf '%s' "$INPUT" | grep -qE 'rm +(-[^ ]* +)*-[^ ]*r|git +reset +(-[^ ]+ +)*--hard|git +push[^|;&]*( --force(-with-lease)?| -f)|git +clean[^|;&]* -[^ ]*[fdx]|git +branch +(-[^ ]+ +)*-D'; then
+  if printf '%s' "$INPUT" | grep -qE 'rm +(-[^ ]* +)*-[^ ]*[rR]|git +(-C +[^ ]+ +)*reset +(-[^ ]+ +)*--hard|git +(-C +[^ ]+ +)*push[^|;&]*( --force(-with-lease)?| -f)|git +(-C +[^ ]+ +)*clean[^|;&]* -[^ ]*[fdx]|git +(-C +[^ ]+ +)*branch +(-[^ ]+ +)*-D'; then
     RESULT="destructive pattern, degraded grep mode — install python3 for precise matching|$INPUT"
   else
     RESULT=""

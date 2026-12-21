@@ -11,7 +11,8 @@ BRANCH=$(git branch --show-current 2>/dev/null || echo "")
 
 # ── Branch protection ─────────────────────────────────────────────────────────
 if [ "$BRANCH" = "main" ] || [ "$BRANCH" = "master" ]; then
-  STAGED_SRC=$(git diff --cached --name-only | grep '^src/' || true)
+  # Include the deleted side of renames and let Git match quoted paths.
+  STAGED_SRC=$(git diff --cached --no-renames --name-only -- src/) || exit 1
 
   if [ -n "$STAGED_SRC" ]; then
     echo ""
@@ -30,8 +31,8 @@ fi
 # ── AGENTS.md compression lint ────────────────────────────────────────────────
 # AGENTS.md is a behavioral contract with a hard 200-line ceiling (see its header).
 # Oversized instruction files degrade weaker models' adherence.
-if git diff --cached --name-only | grep -qx 'AGENTS.md'; then
-  AGENTS_LINES=$(wc -l < AGENTS.md | tr -d ' ')
+if git diff --cached --no-renames --diff-filter=AMT --name-only -- AGENTS.md | grep -Fxq 'AGENTS.md'; then
+  AGENTS_LINES=$(git cat-file blob :AGENTS.md | awk 'END { print NR }')
   if [ "$AGENTS_LINES" -gt 200 ]; then
     echo ""
     echo "BLOCKED: AGENTS.md is $AGENTS_LINES lines (hard ceiling: 200)."
@@ -57,12 +58,19 @@ while IFS= read -r f; do
     *) DOCS_ONLY=0 ;;
   esac
 done <<EOF
-$(git diff --cached --name-only)
+$(git diff --cached --no-renames --name-only)
 EOF
 
 if [ "$DOCS_ONLY" -eq 1 ]; then
   echo "Docs-only commit — skipping quality gates."
-elif [ -f ".scripts/quality-gates.sh" ] && [ -x ".scripts/quality-gates.sh" ]; then
+  exit 0
+fi
+
+# Keep the shared tests independent of any stack-specific gate a project supplies.
+if [ -f ".scripts/workflow-gates.sh" ]; then
+  bash .scripts/workflow-gates.sh || exit 1
+fi
+if [ -f ".scripts/quality-gates.sh" ] && [ -x ".scripts/quality-gates.sh" ]; then
   .scripts/quality-gates.sh
   if [ $? -ne 0 ]; then
     echo ""

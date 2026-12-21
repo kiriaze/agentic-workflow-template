@@ -54,7 +54,7 @@ Apply to every task — these close the most common failure modes.
 - **ALWAYS comment inline suppressions** — e.g. `@ts-ignore`, `# noqa`, `# type: ignore`; include the reason.
 - **ONE logical unit per commit** — prefix: `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`; subject ≤ 72 chars.
 - **ALWAYS use only the user's git identity** — omit `Co-Authored-By` and AI signatures.
-- **ALWAYS create a worktree before touching any `src/` file** — `git worktree add .claude/worktrees/[branch] -b [branch]`
+- **ALWAYS create a worktree before touching any `src/` file** — `git worktree add -b [branch] ".claude/worktrees/[branch]" origin/main`
 - **ALWAYS open a draft PR automatically when quality gates pass** — no prompting needed; human reviews and merges.
 - **ALWAYS remove the worktree and local branch after the PR is merged** — `git worktree remove .claude/worktrees/[branch] && git branch -d [branch]`
 - **ALWAYS update AGENT_TASKS.md on task state changes** — on completion: delete the spec file from `docs/tasks/`, remove the Active Tasks row, add one Completed Tasks row with the PR number.
@@ -97,7 +97,7 @@ Default: **`high`**. Escalate to **`xhigh`** only for:
 ## Project Init
 
 0. **If `.scaffold-backups/` exists** (upgrade) — `setup.sh` created `docs/tasks/TASK-000-adapt-scaffold.md` automatically. The session-start hook injects it; execute it before anything else. Claude reads the backups, fills in all `[fill in]` placeholders, creates `.scripts/quality-gates.sh` for the detected stack, and reports what was migrated. Skip on fresh projects.
-1. `git fetch origin && git pull origin main`
+1. Once origin/main exists, run `bash .scripts/sync-main.sh` from the root. Only a clean main behind origin/main fast-forwards.
 2. `git config core.hooksPath .git-hooks`
 3. Read `HANDOFF.md` — current task, next steps, known issues.
 4. Invoke `using-superpowers` — establish skill awareness.
@@ -170,7 +170,7 @@ _[Fill in after stack is chosen — e.g. "Hosted on Vercel — invoke `deploy-to
 - Approved plan with independent tasks → invoke `subagent-driven-development`.
 - Implementation complete + quality gates pass → invoke `finishing-a-development-branch`.
 - Agents PUSH to branch; human reviews, approves, and merges to main.
-- ALWAYS start each session: `git fetch origin && git pull origin main`.
+- Start each session with `bash .scripts/sync-main.sh` when origin/main exists.
 
 ---
 

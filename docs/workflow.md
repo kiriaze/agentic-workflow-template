@@ -93,7 +93,7 @@ Quality gates (mandatory for all PRs):
 - `npm run lint` — clean
 - `npm test` — all pass
 
-**Automated enforcement:** Once your stack is chosen, create `.scripts/quality-gates.sh` with your project's lint/typecheck/test commands. The pre-commit hook runs it automatically on every commit — quality gates become enforced, not just instructed. Example:
+**Automated enforcement:** Once your stack is chosen, create `.scripts/quality-gates.sh` with your project's lint/typecheck/test commands. For non-documentation commits the hook runs `bash .scripts/workflow-gates.sh` first, then the executable project gate if present. Keep stack commands in the project gate so template updates can replace the shared tests safely. Example:
 
 ```sh
 #!/bin/sh
@@ -260,7 +260,7 @@ CC is responsible for flagging when docs are stale and proposing updates as part
 # [fill in] type-check
 
 # Git
-git fetch origin && git pull origin main   # Always pull fresh before starting
+bash .scripts/sync-main.sh   # Always pull fresh before starting
 gh pr create --title "..." --body "..."    # Open a PR (CC does this; human merges)
 
 # Context management

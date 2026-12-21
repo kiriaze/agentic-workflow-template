@@ -6,26 +6,21 @@
 #
 # Setup (one-time, after clone): git config core.hooksPath .git-hooks
 
-COMMIT_MSG=$(cat "$1")
+SUBJECT=$(head -n 1 "$1") || exit 1
 
-# Pass merge commits through unchanged
-if echo "$COMMIT_MSG" | grep -qE "^Merge "; then
-  exit 0
-fi
-
-# Pass revert commits through unchanged
-if echo "$COMMIT_MSG" | grep -qE "^Revert "; then
-  exit 0
-fi
+# Only the subject can qualify for a merge or revert exception.
+case "$SUBJECT" in
+  "Merge "*|"Revert "*) exit 0 ;;
+esac
 
 # Conventional commit pattern: type(scope)!: description
 PATTERN="^(feat|fix|chore|refactor|docs|test|style|perf|ci|build|revert)(\([a-z0-9/_-]+\))?(!)?: .+"
 
-if ! echo "$COMMIT_MSG" | grep -qE "$PATTERN"; then
+if ! printf '%s\n' "$SUBJECT" | grep -qE "$PATTERN"; then
   echo ""
   echo "BLOCKED: Commit message does not follow conventional commit format."
   echo ""
-  echo "  Got:      $COMMIT_MSG"
+  echo "  Got:      $SUBJECT"
   echo "  Expected: <type>[(<scope>)]: <description>"
   echo ""
   echo "  Types: feat, fix, chore, refactor, docs, test, style, perf, ci, build, revert"

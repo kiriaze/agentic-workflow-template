@@ -474,17 +474,20 @@ coverage/
 .env.local
 *.tsbuildinfo
 .DS_Store
-.scaffold-backups/
 GITIGNORE
-
 success "Created .gitignore"
-else
-warn ".gitignore already exists, leaving it unchanged"
-if ! grep -qF ".scaffold-backups/" .gitignore; then
-  echo ".scaffold-backups/" >> .gitignore
-  success "Added .scaffold-backups/ to existing .gitignore"
 fi
-fi
+
+# Preserve project rules, including a final line without a newline.
+for rule in '.scaffold-backups/' '.scripts/.session-*' '.claude/worktrees/'; do
+  if ! grep -Fxq "$rule" .gitignore; then
+    if [[ -s .gitignore && -n "$(tail -c 1 .gitignore)" ]]; then
+      printf '\n' >> .gitignore
+    fi
+    printf '%s\n' "$rule" >> .gitignore
+    success "Added $rule to .gitignore"
+  fi
+done
 
 # ── TASK-000: scaffold adapt (upgrade only) ───────────────────────────────────
 
