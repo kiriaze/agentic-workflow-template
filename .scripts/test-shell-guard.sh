@@ -7,6 +7,8 @@ import json, os, shutil, subprocess, tempfile
 from pathlib import Path
 
 blocked = [
+    "if true; then git reset --hard; fi", "if true; then rm -rf build; fi",
+    "while true; do git stash clear; done",
     "git reset HEAD~1 --hard", "git push origin +main", "git push -uf",
     "git push --mirror", "git push origin --delete main", "git push -d origin main",
     "git push origin :main", "git -c k=v reset --hard", "git checkout -- .",

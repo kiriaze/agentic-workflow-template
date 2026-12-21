@@ -38,6 +38,8 @@ def commands(text):
 
 
 def reason(words):
+    while words and words[0] in ("if", "then", "elif", "else", "while", "until", "do", "!", "{"):
+        words = words[1:]
     while words and (re.match(r"^[A-Za-z_]\w*=", words[0]) or
                      os.path.basename(words[0]) in ("sudo", "env", "command", "exec", "time", "xargs")):
         words = words[1:]

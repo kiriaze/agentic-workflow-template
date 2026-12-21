@@ -48,6 +48,9 @@ PYTEST
       test -f docs/tasks/TASK-000-adapt-scaffold.md
       grep -q '^| TASK-000 ' "$tmp/brief"
     fi
+    # Self-tests must never run additional hooks installed by a project.
+    printf '#!/bin/sh\nexit 97\n' > .git-hooks/prepare-commit-msg
+    chmod +x .git-hooks/prepare-commit-msg
     bash .scripts/workflow-gates.sh
   )
 done

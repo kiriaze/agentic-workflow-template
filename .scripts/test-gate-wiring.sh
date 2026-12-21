@@ -11,7 +11,9 @@ with tempfile.TemporaryDirectory(prefix="gate fixture ") as directory:
     root = Path(directory)
     scripts = root / ".scripts"
     scripts.mkdir()
-    shutil.copytree(".git-hooks", root / ".git-hooks")
+    # A downstream repository may have other hooks with real side effects.
+    (root / ".git-hooks").mkdir()
+    shutil.copy(".git-hooks/pre-commit", root / ".git-hooks")
     shutil.copy(".scripts/workflow-gates.sh", scripts)
     # Never execute a downstream project's commands in an empty fixture.
     project = scripts / "quality-gates.sh"
