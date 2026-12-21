@@ -1,28 +1,27 @@
 {
   "version": "2",
   "note": "Single source of truth for agent model assignments. Edit here only — never hardcode models elsewhere.",
-  "last_verified": "2026-07-16",
+  "last_verified": "2026-12-21",
   "freshness_check": "If today is more than 60 days past last_verified, ask the human to reconfirm these model IDs against current provider releases before spawning subagents, then update last_verified. The session-start hook warns when this is overdue.",
   "roles": {
     "orchestrator": {
-      "cc": "claude-opus-4-8",
-      "codex": "gpt-5.5",
+      "cc": "claude-opus-5-6",
+      "codex": "gpt-6.3-astra",
       "description": "Plans, decomposes, delegates, reviews diffs. Never writes production code."
     },
     "implementer": {
-      "cc": "claude-sonnet-4-6",
-      "codex": "gpt-5.4-mini",
-      "codex_note": "Run at Extra High intelligence in Codex settings.",
+      "cc": "claude-sonnet-5-6",
+      "codex": "gpt-6.2-sol",
       "description": "Executes a focused spec. Runs in a worktree."
     },
     "reviewer": {
-      "cc": "claude-sonnet-4-6",
-      "codex": "gpt-5.4",
+      "cc": "claude-sonnet-5-6",
+      "codex": "gpt-6.2-sol",
       "description": "Checks diff vs spec, runs quality gates."
     },
     "researcher": {
-      "cc": "claude-haiku-4-5-20251001",
-      "codex": "gpt-5.4-mini",
+      "cc": "claude-haiku-5-5",
+      "codex": "gpt-6-luna",
       "description": "Read-only exploration. Never modifies files."
     }
   },
@@ -31,33 +30,33 @@
     "effort_overrides": {
       "implementer": {
         "xhigh": {
-          "cc": "claude-opus-4-8",
-          "codex": "gpt-5.4"
+          "cc": "claude-opus-5-6",
+          "codex": "gpt-6.3-astra"
         }
       },
       "researcher": {
         "xhigh": {
-          "cc": "claude-sonnet-4-6",
-          "codex": "gpt-5.4"
+          "cc": "claude-sonnet-5-6",
+          "codex": "gpt-6.2-sol"
         }
       }
     },
     "task_type_overrides": {
       "architecture": {
-        "cc": "claude-opus-4-8",
-        "codex": "gpt-5.5"
+        "cc": "claude-opus-5-6",
+        "codex": "gpt-6.3-astra"
       },
       "security_review": {
-        "cc": "claude-sonnet-4-6",
-        "codex": "gpt-5.4"
+        "cc": "claude-sonnet-5-6",
+        "codex": "gpt-6.2-sol"
       },
       "ui_visual": {
-        "cc": "claude-sonnet-4-6",
-        "codex": "gpt-5.4-mini"
+        "cc": "claude-sonnet-5-6",
+        "codex": "gpt-6.2-sol"
       },
       "docs_config": {
-        "cc": "claude-haiku-4-5-20251001",
-        "codex": "gpt-5.4-mini"
+        "cc": "claude-haiku-5-5",
+        "codex": "gpt-6-luna"
       }
     }
   },

@@ -49,7 +49,7 @@ Create `docs/tasks/TASK-NNN.md` with this structure, then add one row to Active 
 # TASK-NNN: [Short title]
 
 **Status:** `ready` | `in-progress` | `review`
-**Assigned to:** `claude-sonnet-4-6` | `codex` | `unassigned`
+**Assigned to:** `claude-sonnet-5-6` | `codex` | `unassigned`
 **Branch:** `feat/short-description`
 **Task type:** `architecture` | `security_review` | `ui_visual` | `docs_config` | `implementation` | `research`
 

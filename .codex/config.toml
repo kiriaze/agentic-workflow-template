@@ -7,7 +7,7 @@
 # spawns Codex subagents it reads the roster; this value is the fallback when
 # Codex runs directly (e.g. user opens Codex and loads this project).
 # Either CC or Codex can fill any role — see docs/multi-agent.md.
-model = "gpt-5.4"
+model = "gpt-6.2-sol"
 
 [approval]
 # Require approval before running shell commands

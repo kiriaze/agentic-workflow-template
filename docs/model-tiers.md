@@ -84,7 +84,7 @@ Rows: every skill trigger and mandatory workflow step in `AGENTS.md` / `docs/wor
 model floor for that step — do not assign. Claude models run inside Claude Code (Skill tool
 available); GPT models run in Codex-style harnesses (cross-harness skills only).
 
-| Step | Opus 4.8 | Sonnet 4.6 | Haiku 4.5 | gpt-5.5 | gpt-5.4 | gpt-5.4-mini |
+| Step | Opus 5.6 | Sonnet 5.6 | Haiku 5.5 | gpt-6.3-astra | gpt-6.2-sol | gpt-6-luna |
 |---|---|---|---|---|---|---|
 | Session start (`using-superpowers`) | as-is | as-is | as-is | FB | FB | FB |
 | Session brief (hook or direct read of HANDOFF/AGENT_TASKS) | as-is | as-is | as-is | as-is | as-is | as-is |
