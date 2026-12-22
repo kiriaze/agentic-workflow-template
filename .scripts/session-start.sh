@@ -17,14 +17,11 @@ fi
 echo ""
 echo "## Active AGENT_TASKS"
 if [[ -f "$PROJECT_ROOT/docs/AGENT_TASKS.md" ]]; then
-  ACTIVE=$(awk -F '|' '
+  # Show every active row. Filtering on status text once hid tasks marked "ready (after ...)".
+  ACTIVE=$(awk '
     /^## Active Tasks[[:space:]]*$/ { active=1; next }
     /^## / { active=0 }
-    active && $2 ~ /TASK-/ {
-      row=$0
-      gsub(/[`[:space:]]/, "", $4)
-      if ($4 ~ /^(ready|in-progress|review)$/) print row
-    }
+    active && /^\|.*TASK-/ { print }
   ' "$PROJECT_ROOT/docs/AGENT_TASKS.md")
   if [[ -n "$ACTIVE" ]]; then
     echo "$ACTIVE"
