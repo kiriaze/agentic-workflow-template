@@ -58,9 +58,15 @@
         "cc": "claude-haiku-5-5",
         "codex": "gpt-6-luna"
       }
+    },
+    "task_effort_overrides": {
+      "security_review": {
+        "xhigh": "orchestrator"
+      }
     }
   },
   "priority": [
+    "task_effort_overrides",
     "task_type_overrides",
     "effort_overrides",
     "roles"
