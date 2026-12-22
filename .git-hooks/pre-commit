@@ -1,7 +1,7 @@
 #!/bin/sh
 # .git-hooks/pre-commit
 #
-# 1. Blocks commits of src/ changes directly to main/master.
+# 1. Blocks commits of src/ changes directly to main/master or the known origin default.
 # 2. Runs quality gates if .scripts/quality-gates.sh exists.
 #
 # Docs-only and config changes (HANDOFF.md, AGENTS.md, docs/, etc.) may go to main.
@@ -10,7 +10,9 @@
 BRANCH=$(git branch --show-current 2>/dev/null || echo "")
 
 # ── Branch protection ─────────────────────────────────────────────────────────
-if [ "$BRANCH" = "main" ] || [ "$BRANCH" = "master" ]; then
+DEFAULT_REF=$(git symbolic-ref -q refs/remotes/origin/HEAD)
+if [ "$BRANCH" = "main" ] || [ "$BRANCH" = "master" ] ||
+   [ "$DEFAULT_REF" = "refs/remotes/origin/$BRANCH" ]; then
   # Include the deleted side of renames and let Git match quoted paths.
   STAGED_SRC=$(git diff --cached --no-renames --name-only -- ':(glob,icase)**/src/**') || exit 1
 

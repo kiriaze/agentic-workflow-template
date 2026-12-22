@@ -74,19 +74,34 @@ for default in master release/stable; do
   git -C "$tmp/origin" commit -qm "$default" --allow-empty
   git clone -q "$tmp/origin" "$tmp/$default"
   cd "$tmp/$default"
-  git remote set-head origin -d
+  if [[ "$default" == master ]]; then
+    git remote set-head origin -d
+  else
+    git remote set-head origin main
+  fi
   git -C "$tmp/origin" commit -qm newer --allow-empty
   bash "$script"
   [[ $(git rev-parse HEAD) == "$(git -C "$tmp/origin" rev-parse HEAD)" ]] || { echo "FAIL at line $LINENO" >&2; exit 1; }
+  mkdir src
+  touch src/test.ts
+  git add src/test.ts
+  payload=$(printf '{"cwd":"%s","file_path":"src/test.ts"}' "$PWD")
+  edit=0 commit=0
+  bash "$(dirname "$script")/check-branch.sh" <<< "$payload" || edit=$?
+  sh "$(dirname "$script")/../.git-hooks/pre-commit" || commit=$?
+  [[ $edit == 2 && $commit == 1 ]] ||
+    { echo "FAIL: $default must block edits and commits (got $edit, $commit)" >&2; exit 1; }
   git switch -qc task
-  git commit -qm task --allow-empty
+  bash "$(dirname "$script")/check-branch.sh" <<< "$payload"
+  sh "$(dirname "$script")/../.git-hooks/pre-commit"
+  git commit -qm task
   before=$(git rev-parse HEAD)
   git -C "$tmp/origin" commit -qm latest --allow-empty
   bash "$script" --worktree feat/new
   [[ $(git rev-parse HEAD) == "$before" ]] || { echo "FAIL at line $LINENO" >&2; exit 1; }
   [[ $(git -C .claude/worktrees/feat/new rev-parse HEAD) == "$(git -C "$tmp/origin" rev-parse HEAD)" ]] || { echo "FAIL at line $LINENO" >&2; exit 1; }
   [[ -z $(git for-each-ref --format='%(upstream)' refs/heads/feat/new) ]] || { echo "FAIL at line $LINENO" >&2; exit 1; }
-  echo "PASS: $default sync and independent task worktree without origin/HEAD"
+  echo "PASS: $default sync and independent task worktree with missing or stale origin/HEAD"
 done
 
 git init -q -b trunk "$tmp/local"

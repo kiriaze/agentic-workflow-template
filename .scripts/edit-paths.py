@@ -37,7 +37,8 @@ def check_branch(path):
     if not any(part.casefold() == "src" for part in folders):
         return
     branch = git(checkout, "branch", "--show-current")
-    if branch in {"main", "master"}:
+    default = git(checkout, "symbolic-ref", "-q", "refs/remotes/origin/HEAD")
+    if branch in {"main", "master"} or default == f"refs/remotes/origin/{branch}":
         sys.exit(f"BLOCKED: Cannot write to src/ directly on '{branch}'.\n"
                  "Create a feature branch before modifying source files:\n"
                  "  bash .scripts/sync-main.sh --worktree feat/task-name\n"

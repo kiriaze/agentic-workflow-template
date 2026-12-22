@@ -22,6 +22,10 @@ if git remote get-url origin >/dev/null 2>&1; then
   if [[ -n "$branch" ]]; then
     base="refs/remotes/origin/$branch"
     git fetch origin "+refs/heads/$branch:$base"
+    # Both branch guards consult this local ref without a network request.
+    if [[ $(git symbolic-ref -q refs/remotes/origin/HEAD) != "$base" ]]; then
+      git remote set-head origin "$branch"
+    fi
   elif [[ -n "$refs" ]]; then
     echo "Cannot determine the default branch. Check origin's HEAD." >&2
     exit 1
