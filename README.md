@@ -14,13 +14,13 @@ A universal scaffold for AI-agent-driven development. Sets up the full multi-age
 | `.claude/` | Permissions and hook wiring (hooks call `.scripts/`); worktrees |
 | `.git-hooks/` | Conventional commit enforcement + blocks `src/` commits directly on `main` |
 | `.github/` | PR template: Summary, Evidence table, quality gate checklist |
-| `.codex/` | Codex config: model assignment, approval mode, context includes, token budget; hooks mirroring `.claude/settings.json` |
+| `.codex/` | Codex model preference and project hooks. Review the hook definitions before enabling them. |
 | `docs/` | Architecture, conventions, environment, multi-agent rules, planning templates, workflow guide, task specs |
 | `docs/agent-roster.json` | Single source of truth for model assignments by role, effort level, and task type (`last_verified` freshness-checked by the session-start hook) |
 | `docs/model-tiers.md` | Model floors per task type, skill-less fallback prompts for every skill step, task-decomposition rules + complexity ceiling for mid/small models |
 | `docs/plans/` | `planning-template.md` + filled-in `example-plan.md` for Orchestrator → Implementer handoffs |
 | `docs/tasks/` | One spec file per active task (`TASK-NNN.md`); deleted on merge — PR history is the record |
-| `.gitignore` | Sane defaults — created only if missing, never overwritten |
+| `.gitignore` | Keeps existing rules and adds ignores for backups, session markers and worktrees |
 
 ## Usage
 
@@ -31,12 +31,31 @@ A universal scaffold for AI-agent-driven development. Sets up the full multi-age
 # Explicit path
 ./setup.sh ~/Code/my-app
 ./setup.sh ./my-app
-
-# Current directory (existing project)
-./setup.sh .
 ```
 
-Existing scaffold-managed files are backed up as `*.bak.TIMESTAMP` before being overwritten — nothing is silently lost.
+## Upgrade an existing project
+
+Rehearse the upgrade in a disposable directory. The installer overwrites managed files, creates timestamped backups under `.scaffold-backups/` and configures Git hooks. Keep a private backup of local edits and ignored settings separately. Never run the installer over a linked worktree.
+
+Run these commands from a project checkout. Set `template` to the local template clone and `base` to the last adopted template commit recorded by the project. For a first migration, inspect the whole revision instead of comparing with a previous one.
+
+```bash
+template="$HOME/scripts/agentic-workflow-template"
+git -C "$template" fetch origin
+target=$(git -C "$template" rev-parse origin/HEAD)
+git -C "$template" diff --stat "${base:?set the previous revision}" "$target"
+stage=$(mktemp -d)
+mkdir "$stage/template" "$stage/project"
+git -C "$template" archive "$target" | tar -xf - -C "$stage/template"
+git archive HEAD | tar -xf - -C "$stage/project"
+bash "$stage/template/setup.sh" "$stage/project"
+```
+
+Review the generated TASK-000 checklist and backups in the copy. Port reviewed changes to a separate project branch. Preserve custom hooks, permissions, active specs, design context, project tests and the existing handoff. Never copy the staging Git directory or backups. Run both workflow and project tests and record the adopted commit in the project's upgrade notes before review.
+
+## Activate project hooks
+
+In the Codex CLI, open `/hooks` and [review and trust each changed definition](https://developers.openai.com/codex/hooks/#review-and-trust-hooks). Codex skips untrusted definitions. Check the scripts first. Start a new session in the project and confirm that the brief lists active tasks. Claude Code uses `CLAUDE_PROJECT_DIR`. Codex uses the session directory in its hook input to locate the Git checkout, independently of the shell's current directory.
 
 ## After setup
 
@@ -118,3 +137,11 @@ docs/
     example-plan.md               ← Filled-in example plan
   tasks/                          ← Individual task spec files (TASK-NNN.md); empty at scaffold time
 ```
+
+
+## Checking workflow changes
+
+Run `bash .scripts/workflow-gates.sh` for hook, commit and synchronization tests.
+Run `bash tests/setup-workflow.sh` to test fresh and existing projects in temporary directories.
+Changes under `.scripts/`, `.git-hooks/`, `.codex/` or `.claude/` run the shared suite. Non-documentation commits also run the executable project gate when configured.
+Run `bash .scripts/sync-main.sh` to fetch the default branch and fast-forward only a clean checkout of that branch.

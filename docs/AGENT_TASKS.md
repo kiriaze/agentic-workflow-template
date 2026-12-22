@@ -80,9 +80,9 @@ Create `docs/tasks/TASK-NNN.md` with this structure, then add one row to Active 
 ## Setup steps
 
 \`\`\`bash
-git fetch origin
-git checkout main && git pull origin main
-git checkout -b [branch-name]
+# For new work only. For resumed work, run bash .scripts/sync-main.sh in the assigned worktree.
+bash .scripts/sync-main.sh --worktree [branch-name]
+cd ".claude/worktrees/[branch-name]"
 \`\`\`
 
 ## Completion steps

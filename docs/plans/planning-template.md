@@ -97,13 +97,12 @@ The task is done when ALL of the following are true:
 ### Setup steps
 
 ```bash
-git fetch origin
-git checkout main && git pull origin main
-git checkout -b [branch-name]
+# For new work only. For resumed work, run bash .scripts/sync-main.sh in the assigned worktree.
+bash .scripts/sync-main.sh --worktree [branch-name]
+cd ".claude/worktrees/[branch-name]"
 ```
 
-> **Important:** Untracked files are not branch-specific in git — they appear on every branch
-> until committed. Stage and commit to the task branch as you work, not only at the end.
+> Keep task files in the assigned worktree. Untracked files stay in the worktree where they were created.
 
 ### Completion steps
 

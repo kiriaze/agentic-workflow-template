@@ -3,8 +3,8 @@
   "permissions": {
     "deny": [
       "Read(.next/**)",
-      "Write(.next/**)",
-      "Write(*.tsbuildinfo)",
+      "Edit(.next/**)",
+      "Edit(*.tsbuildinfo)",
       "Read(**/node_modules/**)"
     ]
   },
@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \".scripts/check-branch.sh\""
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] || exit 2; cd \"$CLAUDE_PROJECT_DIR\" || exit 2; bash \"$CLAUDE_PROJECT_DIR/.scripts/check-branch.sh\""
           }
         ]
       },
@@ -24,17 +24,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \".scripts/guard-destructive.sh\""
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] || exit 2; cd \"$CLAUDE_PROJECT_DIR\" || exit 2; bash \"$CLAUDE_PROJECT_DIR/.scripts/guard-destructive.sh\""
           }
         ]
       }
     ],
-    "UserPromptSubmit": [
+    "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "bash \".scripts/session-start.sh\""
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] || exit 0; cd \"$CLAUDE_PROJECT_DIR\" || exit 0; bash \"$CLAUDE_PROJECT_DIR/.scripts/session-start.sh\""
           }
         ]
       }
@@ -45,7 +45,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \".scripts/auto-lint.sh\""
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] || exit 0; cd \"$CLAUDE_PROJECT_DIR\" || exit 0; bash \"$CLAUDE_PROJECT_DIR/.scripts/auto-lint.sh\""
           }
         ]
       }

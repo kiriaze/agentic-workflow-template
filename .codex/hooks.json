@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .scripts/session-start.sh"
+            "command": "payload=$(cat); cwd=$(printf %s \"$payload\" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)[\"cwd\"])') || exit 0; root=$(git -C \"$cwd\" rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$root/.codex/hooks.json\" ] || exit 0; cd \"$root\" || exit 0; printf %s \"$payload\" | bash \"$root/.scripts/session-start.sh\""
           }
         ]
       }
@@ -16,16 +16,16 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .scripts/check-branch.sh"
+            "command": "payload=$(cat); cwd=$(printf %s \"$payload\" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)[\"cwd\"])') || exit 2; root=$(git -C \"$cwd\" rev-parse --show-toplevel 2>/dev/null) || exit 2; [ -f \"$root/.codex/hooks.json\" ] || exit 2; cd \"$root\" || exit 2; printf %s \"$payload\" | bash \"$root/.scripts/check-branch.sh\""
           }
         ]
       },
       {
-        "matcher": "shell",
+        "matcher": "^Bash$",
         "hooks": [
           {
             "type": "command",
-            "command": "bash .scripts/guard-destructive.sh"
+            "command": "payload=$(cat); cwd=$(printf %s \"$payload\" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)[\"cwd\"])') || exit 2; root=$(git -C \"$cwd\" rev-parse --show-toplevel 2>/dev/null) || exit 2; [ -f \"$root/.codex/hooks.json\" ] || exit 2; cd \"$root\" || exit 2; printf %s \"$payload\" | bash \"$root/.scripts/guard-destructive.sh\""
           }
         ]
       }
@@ -36,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .scripts/auto-lint.sh"
+            "command": "payload=$(cat); cwd=$(printf %s \"$payload\" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)[\"cwd\"])') || exit 0; root=$(git -C \"$cwd\" rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$root/.codex/hooks.json\" ] || exit 0; cd \"$root\" || exit 0; printf %s \"$payload\" | bash \"$root/.scripts/auto-lint.sh\""
           }
         ]
       }
