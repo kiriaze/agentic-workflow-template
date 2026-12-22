@@ -42,7 +42,23 @@ assert {"Edit(.next/**)", "Edit(*.tsbuildinfo)"} <= set(rules)
 assert "Edit(tsconfig.tsbuildinfo)" not in rules
 assert not any(rule.startswith("Write(") for rule in rules)
 PYTEST
-    if [[ "$kind" == existing ]]; then
+    if [[ "$kind" == fresh ]]; then
+      bash .scripts/test-edit-hooks.sh --template-hooks
+    else
+      # Downstream hooks can repeat, wrap or re-quote a template command.
+      # Project self-tests must never execute these custom commands.
+      python3 - <<'PYHOOK'
+import json
+from pathlib import Path
+for path in (Path(".codex/hooks.json"), Path(".claude/settings.json")):
+    config = json.loads(path.read_text())
+    hooks = config["hooks"]["SessionStart"][0]["hooks"]
+    original = hooks[0]["command"]
+    hooks.extend([{"type": "command", "command": "exit 95; " + original}] * 2)
+    hooks.append({"type": "command", "command": "exit 97; " + original + " || exit 98"})
+    hooks[0]["command"] = "exit 96; bash '.scripts/session-start.sh'"
+    path.write_text(json.dumps(config))
+PYHOOK
       grep -Fxq 'user-rule' .gitignore
       cmp "$tmp/original" .scripts/quality-gates.sh
       test -f docs/tasks/TASK-000-adapt-scaffold.md

@@ -2,9 +2,12 @@
 # Check Claude and Codex edit payloads without invoking the project's actual linter.
 set -euo pipefail
 cd "$(dirname "$0")"
-python3 - <<'PY'
-import json, os, re, shutil, subprocess, tempfile
+python3 - "$@" <<'PY'
+import json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+
+# Only the installer fixture opts in to running pristine template commands.
+template = sys.argv[1:] == ["--template-hooks"]
 
 # Isolate Git from the invoking checkout, including when run by a commit hook.
 env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -18,7 +21,7 @@ with tempfile.TemporaryDirectory(prefix="hook test ") as folder:
                    "session-start.sh", "guard-destructive.sh"):
         shutil.copy(script, scripts)
     (root / ".codex").mkdir()
-    shutil.copy("../.codex/hooks.json", root / ".codex")
+    (root / ".codex/hooks.json").touch()
     (root / "package.json").touch()
     (root / "src").mkdir()
     target = root / "src/test file.ts"
@@ -29,8 +32,7 @@ with tempfile.TemporaryDirectory(prefix="hook test ") as folder:
     eslint.write_text('#!/bin/sh\necho "$@"\n')
     eslint.chmod(0o755)
 
-    # Invoke the configured shell commands exactly as written. Destructive examples
-    # are only JSON data supplied via stdin.
+    # Destructive examples are only JSON data supplied via stdin.
     nested = target.parent
     outside = Path(folder).resolve()
     unrelated = outside / "unrelated"
@@ -41,36 +43,36 @@ with tempfile.TemporaryDirectory(prefix="hook test ") as folder:
         (unrelated / ".scripts" / script.name).write_text("echo wrong-repo >&2; exit 99")
     for config, edit in [("../.codex/hooks.json", "apply_patch"),
                          ("../.claude/settings.json", "Edit")]:
-        settings = json.loads(Path(config).read_text())
-        hooks = settings["hooks"]
+        if template:
+            hooks = json.loads(Path(config).read_text())["hooks"]
         client = dict(env)
         if edit == "apply_patch":
             client.pop("CLAUDE_PROJECT_DIR", None)
         else:
             client["CLAUDE_PROJECT_DIR"] = str(root)
-        # Downstream projects can add matching hooks, including non-command handlers.
-        for event in ("PreToolUse", "PostToolUse", "SessionStart"):
-            hooks[event].insert(0, {"hooks": [{"type": "command", "command": "exit 98"},
-                                              {"type": "prompt"}]})
 
         def configured(event, tool="", launch=nested, session=nested, **inputs):
             script = {"SessionStart": "session-start", "PostToolUse": "auto-lint",
                       "PreToolUse": "guard-destructive" if tool == "Bash" else "check-branch"}[event]
-            commands = [hook["command"] for group in hooks[event]
-                        for hook in group["hooks"]
-                        if hook.get("type") == "command" and
-                        hook["command"].endswith(f'/.scripts/{script}.sh"') and
-                        re.search(group.get("matcher", ""), tool)]
-            assert len(commands) == 1, (script, commands)
-            payload = {"cwd": str(session), "tool_name": tool, "tool_input": inputs}
-            return subprocess.run(["sh", "-c", commands[0]], cwd=launch, env=client,
-                                  input=json.dumps(payload), text=True, capture_output=True)
+            payload = json.dumps({"cwd": str(session), "tool_name": tool, "tool_input": inputs})
+            if template:
+                commands = [hook["command"] for group in hooks[event]
+                            if re.search(group.get("matcher", ""), tool)
+                            for hook in group["hooks"] if hook.get("type") == "command"]
+                assert len(commands) == 1, (script, commands)
+                argv = ["sh", "-c", commands[0]]
+            else:
+                checkout = root if session == nested else session
+                argv = ["bash", checkout / ".scripts" / (script + ".sh")]
+                launch = session
+            return subprocess.run(argv, cwd=launch, env=client, input=payload,
+                                  text=True, capture_output=True)
 
         def change(path):
             return ({"patch": f"*** Update File: {path}"} if edit == "apply_patch"
                     else {"file_path": str(path)})
 
-        for launch in (nested, outside, unrelated):
+        for launch in ((nested, outside, unrelated) if template else (nested,)):
             brief = configured("SessionStart", launch=launch)
             assert brief.returncode == 0 and "<session-start-brief>" in brief.stdout, brief
             guard = configured("PreToolUse", "Bash", launch=launch, command="git reset --hard")
@@ -79,7 +81,7 @@ with tempfile.TemporaryDirectory(prefix="hook test ") as folder:
             assert guard.returncode == 2 and str(target) in guard.stderr, guard
             lint = configured("PostToolUse", edit, launch=launch, **change(target.name))
             assert lint.returncode == 0 and lint.stdout.strip() == f"--fix -- {target}", lint
-        if edit == "apply_patch":
+        if template and edit == "apply_patch":
             brief = configured("SessionStart", launch=unrelated, session=outside)
             assert brief.returncode == 0 and not brief.stdout, brief
         for command in ("git reset --hard", "rm -Rf folder", "git -C folder reset --hard"):
