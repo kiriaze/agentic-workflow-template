@@ -143,6 +143,11 @@ fi
 for file in "${RETIRED[@]}"; do
   [[ ! -e "$file" ]] || echo "No longer part of the template, remove it if unused: $file"
 done
+if grep -q session-start.sh .claude/settings.json 2>/dev/null && ! grep -q '"SessionStart"' .claude/settings.json; then
+  echo
+  echo "WARNING: .claude/settings.json runs the session brief on every message, which wastes tokens."
+  echo "Replace its \"hooks\" with the template's, and keep any hooks of your own."
+fi
 if [[ -n "$hooks_warning" ]]; then
   echo
   echo "WARNING: this project already has Git hooks, so the commit checks are NOT active."

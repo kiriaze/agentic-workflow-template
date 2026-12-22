@@ -83,6 +83,12 @@ git -C "$tmp/nested" commit -qm "docs: customize"
 (template="$tmp/nested/vendor"; install "$tmp/nested")
 [[ $(cat "$tmp/nested/docs/workflow.md") == project ]] || fail "outer repository history was trusted"
 
+# The brief used to run on every message behind an hourly limit that no longer exists.
+mkdir -p "$tmp/older/.claude"
+echo '{"hooks":{"UserPromptSubmit":[{"hooks":[{"command":"bash .scripts/session-start.sh"}]}]}}' > "$tmp/older/.claude/settings.json"
+install "$tmp/older"
+grep -q "every message" "$tmp/log" || fail "no warning about the old brief hook"
+
 # Existing Git hooks keep working.
 git init -q "$tmp/husky"
 git -C "$tmp/husky" config core.hooksPath .husky
