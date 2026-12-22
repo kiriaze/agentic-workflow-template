@@ -17,12 +17,14 @@
 
 At session start, read `docs/agent-roster.json`.
 
-When spawning any subagent, resolve the model in this order:
-1. Does the task have an explicit `task_type`? → use `routing.task_type_overrides[task_type]`
-2. Does the task spec declare an effort level? → apply `routing.effort_overrides[role][effort]`
-3. Fall back to `roles[role]` default.
+Set effort before selecting a model. Routine `security_review` tasks that follow an established pattern default to `high` (Mid). Use `security_review` with `xhigh` (Frontier) for novel auth or key handling, any other novel security analysis, or security-critical work, even if the spec omits effort or says `high`.
 
-If provider is CC: use the `cc` field. If Codex: use the `codex` field.
+For both Claude Code (`cc`) and Codex (`codex`), use the first matching entry in roster `priority` order.
+
+1. Look up `routing.task_effort_overrides[task_type][effort]`. The value names a role. Use `roles[value][provider]` for the model only. Keep the assigned role and its responsibilities.
+2. Check `routing.task_type_overrides[task_type][provider]`.
+3. Check `routing.effort_overrides[role][effort][provider]`.
+4. Fall back to `roles[role][provider]`.
 
 **Task type labels** (set in `AGENT_TASKS.md` per task row):
 `architecture` | `security_review` | `ui_visual` | `docs_config` | `implementation` (default) | `research`

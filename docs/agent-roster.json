@@ -59,9 +59,15 @@
         "cc": "claude-haiku-4-5-20251001",
         "codex": "gpt-5.4-mini"
       }
+    },
+    "task_effort_overrides": {
+      "security_review": {
+        "xhigh": "orchestrator"
+      }
     }
   },
   "priority": [
+    "task_effort_overrides",
     "task_type_overrides",
     "effort_overrides",
     "roles"
