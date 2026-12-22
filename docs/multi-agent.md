@@ -139,9 +139,9 @@ decomposition rules and per-task complexity ceiling in **`docs/model-tiers.md`**
 list, do-not-touch list, concrete acceptance criteria, no open-ended exploration, ≤5 files /
 ≤~300 changed lines / one outcome. That file also defines the model floor per task type.
 
-**Codex token ceiling:** Codex sessions double in cost above 272K input tokens. Target ≤220K
-per session (`.codex/config.toml` warns at this threshold) — headroom for model output and
-tool payloads.
+**Codex configuration.** In a trusted project, `.codex/config.toml` selects the direct-session model and disables the CLI computer-use feature. Approval and sandbox policies come from the user's settings and managed requirements. The project file does not provide file access controls, automatic context includes or a token warning. Review project hooks before trusting them. If the session brief is missing, read HANDOFF.md and docs/AGENT_TASKS.md directly.
+
+In the template repository, run `bash tests/codex-config.sh` after editing the config. It checks an isolated trusted project with the installed CLI and stops before sending a prompt. See the [Codex configuration reference](https://developers.openai.com/codex/config-reference/). Context limits and pricing vary by model and plan.
 
 **How to scope delegated tasks:**
 - One spec file in `docs/tasks/` = one implementer session. If a spec would pull in more than 3-4 large files of context, split it.

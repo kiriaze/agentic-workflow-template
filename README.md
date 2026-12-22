@@ -14,7 +14,7 @@ A universal scaffold for AI-agent-driven development. Sets up the full multi-age
 | `.claude/` | Permissions and hook wiring (hooks call `.scripts/`); worktrees |
 | `.git-hooks/` | Conventional commit enforcement + blocks `src/` commits directly on `main` |
 | `.github/` | PR template: Summary, Evidence table, quality gate checklist |
-| `.codex/` | Codex config: model assignment, approval mode, context includes, token budget; hooks mirroring `.claude/settings.json` |
+| `.codex/` | Codex model preference and project hooks. Review the hook definitions before enabling them. |
 | `docs/` | Architecture, conventions, environment, multi-agent rules, planning templates, workflow guide, task specs |
 | `docs/agent-roster.json` | Single source of truth for model assignments by role, effort level, and task type (`last_verified` freshness-checked by the session-start hook) |
 | `docs/model-tiers.md` | Model floors per task type, skill-less fallback prompts for every skill step, task-decomposition rules + complexity ceiling for mid/small models |
@@ -101,7 +101,7 @@ HANDOFF.md                        ← Session continuity template
   auto-lint.sh                  ← Auto-lint on .ts/.tsx edits (shared by CC and Codex)
   guard-destructive.sh          ← Blocks rm -r / reset --hard / force-push pending user approval
 .codex/
-  config.toml                     ← Codex model, approval mode, context includes, token limit
+  config.toml                     ← Codex model and computer-use preference
   hooks.json                      ← Codex hook wiring (calls .scripts/)
 docs/
   workflow.md                     ← How human, CC, and Codex work together end-to-end

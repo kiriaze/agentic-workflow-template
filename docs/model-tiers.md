@@ -70,8 +70,7 @@ the Codex scoping rules in `docs/multi-agent.md` to every delegated implementer.
 - **Stuck-loop escalation** — three failed attempts at the same acceptance criterion: stop, summarize what was tried, escalate to the orchestrator or human. Never keep grinding.
 
 If a task exceeds any line above: split it or raise the tier. Never assume the model copes.
-The Codex 272K/220K token ceiling in `docs/multi-agent.md` is the cost budget; this ceiling is
-the working-memory budget that keeps mid-tier output reliable.
+These limits guide task scoping. Check the selected model and plan separately for context and billing limits.
 
 ---
 
