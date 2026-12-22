@@ -24,7 +24,7 @@ if [ "$BRANCH" = "main" ] || [ "$BRANCH" = "master" ] ||
     echo "$STAGED_SRC" | sed 's/^/  - /'
     echo ""
     echo "Create a feature branch first:"
-    echo "  bash .scripts/sync-main.sh --worktree feat/task-name"
+    echo "  git worktree add --no-track -b feat/task-name .claude/worktrees/feat/task-name origin/HEAD"
     echo ""
     exit 1
   fi
@@ -68,11 +68,6 @@ if [ "$DOCS_ONLY" -eq 1 ]; then
   exit 0
 fi
 
-# Keep the shared tests independent of any stack-specific gate a project supplies.
-if [ -f ".scripts/workflow-gates.sh" ] &&
-   ! git diff --cached --quiet --no-renames -- .scripts/ .claude/ .codex/ .git-hooks/; then
-  bash .scripts/workflow-gates.sh || exit 1
-fi
 if [ -f ".scripts/quality-gates.sh" ] && [ -x ".scripts/quality-gates.sh" ]; then
   .scripts/quality-gates.sh
   if [ $? -ne 0 ]; then

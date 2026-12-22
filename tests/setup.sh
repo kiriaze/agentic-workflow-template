@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# The installer must never lose project work. Uses disposable templates and projects.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+unset $(git rev-parse --local-env-vars)
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.invalid
+export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.invalid
+tmp=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$tmp"' EXIT
+fail() { echo "FAIL: $*" >&2; exit 1; }
+install() { bash "$template/setup.sh" "$1" > "$tmp/log" 2>&1 || { cat "$tmp/log"; fail "setup.sh $1"; }; }
+
+template="$tmp/template"
+git init -q "$template"
+git ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' file; do
+  [[ -f "$file" ]] || continue
+  mkdir -p "$template/$(dirname "$file")"
+  cp -p "$file" "$template/$file"
+done
+git -C "$template" add -A
+git -C "$template" commit -qm "version one"
+mkdir -p "$template/.claude/worktrees/other"
+echo '{}' > "$template/.claude/settings.local.json"
+
+# Fresh project, including a path with spaces.
+app="$tmp/my app"
+install "$app"
+cd "$app"
+[[ $(git config core.hooksPath) == .git-hooks ]] || fail "hooks not active"
+[[ ! -e .claude/settings.local.json && ! -e .claude/worktrees && ! -e .github/workflows &&
+   ! -e tests && ! -e .scripts/quality-gates.sh ]] || fail "template-only files leaked"
+git check-ignore -q .claude/worktrees/x/file || fail "worktrees not ignored"
+git check-ignore -q .claude/settings.local.json || fail "local settings not ignored"
+grep -q "Known issues we accept" docs/decisions.md || fail "no decision log"
+if cmp -s docs/decisions.md "$template/docs/decisions.md"; then fail "template decisions leaked"; fi
+bash .scripts/session-start.sh > "$tmp/brief"
+grep -q '<session-start-brief>' "$tmp/brief" || fail "no brief"
+git add -A
+git commit -qm "chore: initial scaffold" || fail "first commit blocked"
+install "$app"
+[[ -z $(git status --porcelain) ]] || fail "second run changed something"
+
+# Update: edited files stay, unedited files move forward.
+echo '| TASK-042 | Live work | ready | me |' >> docs/AGENT_TASKS.md
+echo '{"permissions":{"deny":["Read(.env)"]}}' > .claude/settings.json
+echo 'my rules' >> AGENTS.md
+printf '#!/bin/sh\nexit 0\n' > .scripts/quality-gates.sh
+echo mine > .scripts/auto-lint.sh
+: > docs/environment.md
+echo outside > "$tmp/outside"
+ln -sf "$tmp/outside" PRODUCT.md
+cp -R . "$tmp/before"
+for file in AGENTS.md .claude/settings.json .scripts/auto-lint.sh .scripts/check-branch.sh \
+            docs/AGENT_TASKS.md docs/workflow.md docs/environment.md PRODUCT.md; do
+  echo "# version two" >> "$template/$file"
+done
+git -C "$template" commit -qam "version two"
+install "$app"
+for file in AGENTS.md .claude/settings.json .scripts/auto-lint.sh docs/AGENT_TASKS.md docs/environment.md; do
+  cmp -s "$file" "$tmp/before/$file" || fail "overwrote edited $file"
+  grep -Fq "  $file" "$tmp/log" || fail "did not report $file"
+done
+cmp -s .scripts/quality-gates.sh "$tmp/before/.scripts/quality-gates.sh" || fail "touched project gate"
+[[ $(cat "$tmp/outside") == outside && -L PRODUCT.md ]] || fail "wrote through a link"
+for file in .scripts/check-branch.sh docs/workflow.md; do
+  cmp -s "$file" "$template/$file" || fail "did not update unedited $file"
+done
+[[ -x .scripts/check-branch.sh ]] || fail "lost executable bit"
+
+# A linked folder must not send writes outside the project.
+mkdir "$tmp/linked" "$tmp/elsewhere"
+ln -s "$tmp/elsewhere" "$tmp/linked/docs"
+install "$tmp/linked"
+[[ -z $(ls -A "$tmp/elsewhere") ]] || fail "wrote through a linked folder"
+
+# History around an exported template copy says nothing about the template.
+git clone -q "$app" "$tmp/nested"
+git -C "$template" checkout-index -a --prefix="$tmp/nested/vendor/"
+echo project > "$tmp/nested/docs/workflow.md"
+git -C "$tmp/nested" add docs
+git -C "$tmp/nested" commit -qm "docs: customize"
+(template="$tmp/nested/vendor"; install "$tmp/nested")
+[[ $(cat "$tmp/nested/docs/workflow.md") == project ]] || fail "outer repository history was trusted"
+
+# Existing Git hooks keep working.
+git init -q "$tmp/husky"
+git -C "$tmp/husky" config core.hooksPath .husky
+install "$tmp/husky"
+[[ $(git -C "$tmp/husky" config core.hooksPath) == .husky ]] || fail "replaced project hooks"
+grep -q "NOT active" "$tmp/log" || fail "no hook warning"
+if bash "$template/setup.sh" "$template" 2>/dev/null; then fail "installed into itself"; fi
+echo "Installer: fresh, repeat, update, links, no history and existing hooks passed"

@@ -1,4 +1,4 @@
-# Codex agent configuration for PROJECT_NAME
+# Codex agent configuration
 # https://github.com/openai/codex
 
 # This model is the default for Codex running as Implementer.
@@ -6,7 +6,7 @@
 # docs/agent-roster.json — the single source of truth. When the orchestrator
 # spawns Codex subagents it reads the roster; this value is the fallback when
 # Codex runs directly (e.g. user opens Codex and loads this project).
-# Either CC or Codex can fill any role — see docs/multi-agent.md.
+# Either CC or Codex can fill any role — see docs/workflow.md.
 model = "gpt-6.2-sol"
 
 # Inherit approval and sandbox settings from personal or managed configuration.
