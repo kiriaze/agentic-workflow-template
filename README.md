@@ -120,7 +120,7 @@ HANDOFF.md                        ← Session continuity template
   auto-lint.sh                  ← Auto-lint on .ts/.tsx edits (shared by CC and Codex)
   guard-destructive.sh          ← Blocks rm -r / reset --hard / force-push pending user approval
 .codex/
-  config.toml                     ← Codex model, approval mode, context includes, token limit
+  config.toml                     ← Codex model and computer-use preference
   hooks.json                      ← Codex hook wiring (calls .scripts/)
 docs/
   workflow.md                     ← How human, CC, and Codex work together end-to-end
