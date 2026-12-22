@@ -1,270 +1,132 @@
 # Workflow Guide
 
-How the human engineer, Claude Code (CC), and Codex work together in this codebase — from idea to shipped feature.
+How you, Claude Code and Codex work together, from idea to merged PR. `AGENTS.md` holds the
+rules. This file explains how to carry them out. `docs/decisions.md` explains why they exist.
 
----
+## Who does what
 
-## The Three-Actor Model
+| Actor | Does | Does not |
+|---|---|---|
+| **You** | Set direction, confirm the next step, approve risky actions, review and merge | Write boilerplate |
+| **Claude Code** | Plan, design, review, debug, coordinate | Merge |
+| **Codex** | Build well-specified tasks on its own | Plan, design, merge |
 
-| Actor | Tool | Strengths | Does NOT |
-|---|---|---|---|
-| **Human** | You | Context, taste, final decisions | Write boilerplate |
-| **Claude Code** | Interactive CLI session | Planning, design, review, orchestration, debugging, UX judgment | Run unattended jobs |
-| **Codex** | OpenAI Codex (background agent) | Isolated implementation of scoped specs | Plan, design, merge to the default branch |
-
-CC is your primary collaborator. Codex is a specialized implementer — it receives a precise spec and executes it in isolation.
-
-> **Role flexibility:** Either CC or Codex can fill any role — `docs/agent-roster.json` defines model assignments for all roles on both platforms. The table above reflects the *recommended* defaults. CC makes the better orchestrator in practice: it has hooks, browser access, and interactive back-and-forth. Codex excels as an unattended implementer. Adjust `agent-roster.json` when your setup differs.
-
----
-
-## End-to-End Workflow
+These are defaults. Either tool can fill any role.
 
 ```mermaid
-flowchart TD
-    A([💡 Idea / Bug / Request]) --> B{Scope?}
-
-    B -->|Single file or trivial| C[CC: implement directly]
-    B -->|>3 files or new feature| D[CC: shape + plan]
-
-    D --> E[impeccable:shape — design brief]
-    E --> F[CC: map all touch points, confirm plan]
-    F --> G{Parallel tasks?}
-
-    G -->|Yes| H[CC: write AGENT_TASKS.md spec]
-    G -->|No, CC handles| C
-
-    H --> I[subagent-driven-development]
-    I --> J[Codex: implement in worktree branch]
-    J --> K[Codex: tsc + lint + tests pass]
-    K --> L[CC: review diff vs spec]
-    L --> M{Passes review?}
-
-    M -->|No — fix needed| J
-    M -->|Yes| N[finishing-a-development-branch]
-
-    C --> O[CC: tsc + lint + tests]
-    O --> N
-
-    N --> P[Human: review PR on GitHub]
-    P --> Q[Human: merge + delete branch]
-    Q --> R([✅ Shipped])
+flowchart LR
+    A[Idea or bug] --> B{Trivial?}
+    B -->|Yes| D[Build it]
+    B -->|No| C[Plan, you approve] --> D
+    D --> E[Checks pass] --> F[Draft PR] --> G[You review and merge]
 ```
 
----
+## Session lifecycle
 
-## Workflow Phases
+1. A hook adds `HANDOFF.md` and the active tasks to the session. If the brief is missing, read both files.
+2. The agent reports the current state, proposes one next step and waits for you to confirm.
+3. At about 50-60% context, the agent updates `HANDOFF.md`. You run `/clear` and start again.
 
-### 1. Ideation
-- Discuss freely with CC — no tooling needed.
-- For open-ended brainstorming, CC stays conversational until something concrete emerges.
-- For feature requests from users, log to your chosen feedback tool. _[fill in if you adopt one]_
+Chat history does not survive `/clear`. Only files do.
 
-### 2. Design (UI/UX work)
-- CC invokes `impeccable:shape` (or an equivalent design brief) to produce a task-scoped brief before writing any code.
-- Design constraints live in `PRODUCT.md` and `DESIGN.md` — run `impeccable teach` (or equivalent) once per project to generate them. If `impeccable` is unavailable, write a short design brief manually before starting UI code.
-- Do not write UI code before a design brief is produced; output is generic without it.
+## Planning
 
-### 3. Planning
-- **Trivial fast path first:** single file, no new abstraction, no behavior change → no plan, no spec, no task row. CC states "No plan needed: <reason>" and implements directly. When in doubt, it's not trivial.
-- For any change touching >3 files, CC maps all touch points and confirms with you before acting.
-- The canonical plan format is `docs/plans/planning-template.md`. Plans are written to **this repo's** `docs/plans/`, named `<verb>-<subject>.md` — never to a global path, never with a generated slug.
-- Once a plan is approved, CC **immediately** registers it: one row in `docs/AGENT_TASKS.md` + `docs/tasks/TASK-NNN.md`, with an assignee. Registration happens at approval time, before implementation — an agent may not self-assign and implement in one step.
+- **Trivial:** one file, no new abstraction, no behavior change. State "No plan needed: <reason>" and do it.
+- **More than about 3 files:** map every touch point and confirm the plan first. Use `docs/plans/planning-template.md`.
+- **UI work:** write a design brief first, using `impeccable:shape` or the fallback below.
+- **Once approved:** add a row to `docs/AGENT_TASKS.md` and a spec in `docs/tasks/`, before building.
 
-### 4. Implementation
+## Worktrees and branches
 
-**CC handles directly when:**
-- Single-file or simple multi-file edits
-- Bug fixes, refactors, configuration
-- UI/visual changes
-- Anything requiring real-time judgment or back-and-forth
+Every agent that changes files works in its own worktree. Read-only agents do not need one.
 
-**Codex handles when:**
-- Task is fully specced in AGENT_TASKS.md (exact files, acceptance criteria)
-- Work is independent (no active CC context required)
-- Multiple parallel tasks exist
+```bash
+git fetch origin
+git worktree add --no-track -b feat/name .claude/worktrees/feat/name origin/HEAD
+cd .claude/worktrees/feat/name
+```
 
-CC invokes `subagent-driven-development` to dispatch Codex tasks. Each Codex session runs in an isolated git worktree (separate branch), so parallel work can't conflict.
+- `origin/HEAD` missing or outdated? Run `git remote set-head origin -a`.
+- No remote yet? Use `HEAD` instead of `origin/HEAD`. The repository needs one commit first.
+- Branch names start with `feat/`, `fix/` or `chore/`.
+- After you merge: `git worktree remove .claude/worktrees/feat/name`, then `git branch -d feat/name`.
+- Trivial changes and docs may go straight to the default branch. `src/` changes never do.
 
-### 5. Review & Validation Evidence
+## Delegating a task
 
-Quality gates (mandatory for all PRs):
-- `npx tsc --noEmit` — clean
-- `npm run lint` — clean
-- `npm test` — all pass
+`docs/agent-roster.json` names one model per role. Use the orchestrator's model for architecture,
+bugs with an unknown cause, and security work that does not follow an existing pattern.
+Never give implementation to the researcher's model unless the spec meets every limit below.
 
-**Automated enforcement:** Once your stack is chosen, create `.scripts/quality-gates.sh` with your project's lint/typecheck/test commands. The hook runs shared tests via `bash .scripts/workflow-gates.sh` only for changes under `.scripts/`, `.codex/`, `.claude/` or `.git-hooks/`. Every non-documentation commit runs the executable project gate if present. Keep stack commands in the project gate so template updates can replace the shared tests safely. Example:
+One spec file is one session. It must contain everything the implementer needs:
+
+- Exact files to touch and what changes in each. No "and related files".
+- Files that must not be touched.
+- Acceptance criteria that a command or a specific observation can check.
+- Any research, already summarized. The implementer does not explore.
+- One outcome, at most 5 files and about 300 changed lines. Split anything larger.
+- No new abstractions. That is architecture work.
+
+After three failed attempts at the same criterion, stop and report what was tried.
+
+The implementer returns a short summary, the files touched and any open questions. The reviewer
+gets the spec and the diff, not the conversation. Parallel tasks each get a worktree and a PR.
+Codex has no browser, so Claude Code captures UI screenshots during review.
+
+## Checks
+
+Create `.scripts/quality-gates.sh` once you have a stack and make it executable. It runs on every
+commit that is not documentation only. Without it, no project tests run at commit time.
 
 ```sh
 #!/bin/sh
 npm run lint && npx tsc --noEmit && npm test
 ```
 
-Make it executable: `chmod +x .scripts/quality-gates.sh`. AI will create this file during scaffold adaptation (TASK-000) or when you ask it to once your stack is known.
+| Protection | When | What happens |
+|---|---|---|
+| `check-branch.sh` | Agent edits a file under `src/` on the default branch | Blocked |
+| `guard-destructive.sh` | Agent runs a destructive command, skips commit checks or merges a PR | Claude Code asks you. Codex is blocked, so run it yourself. |
+| `pre-commit` | Commit of `src/` on the default branch, or a failing gate | Blocked |
+| `commit-msg` | Subject is not `type: description` | Blocked |
 
-Docs-only commits (every staged file is markdown or under `docs/`/`.github/`) skip the gates — they can't affect build or tests, and skipping them removes the friction that fuels over-ceremony. Code, configuration and dependency changes run the project gates.
+These catch mistakes. They are not a sandbox: a script can still delete files. For enforcement on
+GitHub, turn on branch protection where your plan allows it.
 
-Skill invocations (as applicable):
-- CC runs `simplify`, `security-review`, and `impeccable:audit` where appropriate.
-- Codex output: CC reviews the diff against the spec before a PR is opened.
+## Pull requests
 
-**Validation evidence in the PR body is required — not optional.** The goal: anyone can open the PR and know in under 30 seconds what changed, that it works, and what would break if it regressed.
+Agents open draft PRs with the template in `.github/`. You review and merge. The PR body must show
+evidence for the type of change, listed in `AGENTS.md`. For UI changes, embed the before and after
+images. For a bug fix, name the test that failed before the fix.
 
-| Change type | Evidence required |
+## Without the Skill tool
+
+Skills are optional. If one is missing, use the instruction here and say that you did.
+
+| Skill | Instruction |
 |---|---|
-| Bug fix | Test name(s) added; one-line description of what each catches |
-| UI/visual change | Before + after `preview_screenshot` with `Before:` / `After:` labels |
-| New feature (UI) | Screenshot or Loom of the golden path; edge cases noted |
-| New feature (API/logic) | Test names + example request/response or log output |
-| Refactor | "Behaviour unchanged" — test pass count before and after |
-| Docs/config | What changed and why; no media required |
+| `using-superpowers` | Skip it. Read `HANDOFF.md` and `docs/AGENT_TASKS.md`. |
+| `simplify` | "Review this diff for unnecessary complexity, dead code, speculative abstraction and duplicated logic. List concrete removals, then apply the safe ones." |
+| `security-review` | "Review this diff for secrets, injection, missing input validation, authorization gaps and unsafe storage of user data. Report file, line and severity, then fix or escalate." |
+| `claude-api` | Read the existing provider code first. Preserve prompt caching exactly. Take model IDs from the official docs, never memory. |
+| `test-driven-development` | Write a failing test named after the failure. Confirm it fails, implement, run the full suite. |
+| `impeccable:shape` | Write a brief of one page or less: user goal, layout, loading, empty and error states, tokens. Confirm it before coding. |
+| `impeccable:audit` | "Audit this UI against PRODUCT.md and DESIGN.md: hierarchy, spacing, token-only colors, states, keyboard access and labels. List violations with fixes." |
+| `impeccable:harden` | "Walk every state: empty, loading, error, overflow, slow network, revoked permission. Fix the unhandled ones." |
+| `frontend-design-system` | Follow the UI rules in `docs/conventions.md` and the tokens in `DESIGN.md`. |
+| `subagent-driven-development` | Dispatch one spec at a time. Review each diff against its spec before the next. |
+| `finishing-a-development-branch` | Run the checks, push, open a draft PR, stop. |
+| Stack-specific skills | Follow `docs/conventions.md`. If the skill was needed, say so in the PR. |
 
-**Bug fix rule — "fixed" means tests prove it:**
-1. Write the failing test *before* the fix. If you can't, explain why in the PR.
-2. Run the full suite after fixing to confirm no regressions.
-3. Name the added test(s) in the PR body.
+## Keeping files current
 
-**UI screenshot workflow (CC):**
-1. Start the app with the browser/preview tools → capture a screenshot of the *current* state (before).
-2. Make the change, reload, capture the *after* state.
-3. Paste both into the PR body with `Before:` / `After:` labels.
-4. For interaction flows (click, form, animation): record a GIF with the browser tooling (e.g. `gif_creator`) or describe exact reproduction steps.
-
-**Enforcement:** the PR template's UI-evidence checkbox may only be ticked when the media is actually embedded above it — a UI PR without media fails review, full stop. CI cannot verify media; the reviewer checklist is the gate.
-
-**Codex note:** Codex has no browser access. CC performs all screenshot capture during the review phase for Codex-implemented UI tasks. This is a non-negotiable step before opening a PR for any Codex task that touches the UI.
-
-### 6. Ship
-- CC (or Codex) opens a PR via `gh pr create`.
-- **Human reviews, approves, and merges on GitHub.** Neither CC nor Codex merges to the default branch.
-- Branch is deleted on merge.
-
----
-
-## Automatic vs Manual
-
-### Automatic (CC does without being asked)
-| Trigger | CC action |
+| File | Update when |
 |---|---|
-| Session start | Invoke `using-superpowers`, read HANDOFF.md, report AGENT_TASKS.md status |
-| Trivial change (single file, no behavior change) | State "No plan needed: <reason>", implement directly |
-| UI/design work | Check `PRODUCT.md` + `DESIGN.md`, invoke `impeccable:shape` before coding |
-| New feature >3 files | Map touch points, confirm plan |
-| AI-provider code touched | Invoke `claude-api` (preserves prompt caching) |
-| _[fill in stack-specific triggers — mirror AGENTS.md § Agent Skill Rules]_ | _[fill in]_ |
-| After non-trivial code change | Invoke `simplify` |
-| After significant UI component | Invoke `impeccable:audit` |
-| Auth/API route changes | Invoke `security-review` |
-| ~50-60% context window | Update HANDOFF.md, then you run `/clear` |
-
-### Manual (requires your action)
-| Task | Why manual |
-|---|---|
-| Merge PRs | Human judgment; agents never merge to the default branch |
-| Supabase migrations | Run in Supabase dashboard SQL editor |
-| Deploy to production | `vercel deploy` or Vercel CI on merge |
-| Feature tooling decisions (Canny, Frill, etc.) | Product judgment |
-| `.env.local` changes | Security boundary |
-| Approve architectural changes | Human owns the roadmap |
-
----
-
-## Session Lifecycle
-
-Claude Code and Codex inject the handoff and task list through `SessionStart` each session. If the brief is missing, read `HANDOFF.md` and `docs/AGENT_TASKS.md` directly.
-
-```mermaid
-sequenceDiagram
-    participant H as Human
-    participant CC as Claude Code
-    participant GH as GitHub
-
-    H->>CC: Start session ("What's next?" or task)
-    CC->>CC: Read HANDOFF.md + AGENT_TASKS.md
-    CC->>H: Report current state, propose next action
-    H->>CC: Confirm / redirect
-    CC->>CC: Implement + quality gates
-    CC->>GH: Push branch + open PR (if needed)
-    H->>GH: Review + merge PR
-
-    Note over H,CC: ~50-60% context window
-    CC->>CC: Update HANDOFF.md (current task, next steps, decisions)
-    H->>CC: /clear
-    H->>CC: Start next session ("Read HANDOFF.md and continue")
-```
-
-**Key rule:** CC updates HANDOFF.md before context runs out. This is the only state that persists across `/clear`. If HANDOFF.md is stale, the next session starts blind.
-
----
-
-## File Ownership Map
-
-| File | Updated by | When | How to regenerate |
-|---|---|---|---|
-| `HANDOFF.md` | CC (auto) | Before every `/clear`; after milestones | N/A — CC always maintains it |
-| `docs/AGENT_TASKS.md` | CC (auto) | On task state changes | N/A |
-| `docs/environment.md` | CC (auto) | In same commit as new env vars | Ask Claude: "update environment.md from the codebase" |
-| `docs/architecture.md` | Human or AI | After structural changes | Ask Claude: "read the codebase and fill in architecture.md" |
-| `docs/conventions.md` | Human or AI | After stack is chosen or changes | Ask Claude: "update conventions.md for [stack]" |
-| `AGENTS.md` | Human | After setup.sh; when workflow changes | Review `[fill in]` placeholders; AI can suggest updates |
-| `PRODUCT.md` / `DESIGN.md` | Skill | Once per project; re-run if brand changes | `impeccable teach` (or equivalent design brief tool) |
-| `docs/agent-roster.json` | Human | When new model versions ship; bump `last_verified` | Edit directly — session-start hook warns when >60 days stale |
-| `docs/model-tiers.md` | Human or AI | When roster models or skill availability change | Refresh floors, fallbacks, and validation matrix together |
-| `docs/service-ceilings.md` | Human or AI | When an external service is added or usage patterns shift | Ask Claude: "refresh service-ceilings.md from the codebase" |
-| `.scripts/quality-gates.sh` | Human or AI | Created once stack is chosen | Ask Claude: "create quality-gates.sh for [stack]" |
-| `docs/tasks/TASK-NNN.md` | CC (auto) | Created per approved plan; deleted on merge | N/A |
-| `docs/workflow.md` | Human | When workflow changes | Update manually; AI can propose edits |
-| `docs/multi-agent.md` | Human | When multi-agent rules change | Update manually |
-| `CLAUDE.md` | Human | Rarely — CC entry point only | N/A — loads AGENTS.md via @reference |
-
----
-
-## When to Use Codex vs CC
-
-```mermaid
-flowchart TD
-    A{Is the task fully specced?} -->|No| B[Stay in CC — discuss and plan first]
-    A -->|Yes| C{Does it need real-time judgment?}
-    C -->|Yes — design, debugging, review| B
-    C -->|No — pure implementation| D{Is the scope narrow?}
-    D -->|Yes, 1-3 files, clear acceptance criteria| E[Either works — CC is faster for small tasks]
-    D -->|Yes, multiple independent parallel tasks| F[Codex — use subagent-driven-development]
-    D -->|No, too large| G[Break it into smaller task blocks first]
-```
-
-**Rule of thumb:** If you can write the spec in 10 minutes and it has clear acceptance criteria, it's ready for Codex. If it requires taste, iteration, or context from this conversation, keep it in CC.
-
----
-
-## Keeping This System in Sync
-
-**When anything in the workflow changes** (new skill added, file renamed, convention updated, tool deprecated):
-
-1. Update the relevant `docs/` file.
-2. Update `AGENTS.md` if the change affects agent behavior.
-3. Update this file if the change affects how humans and agents interface.
-4. Update `HANDOFF.md` to note the change in the current session's decisions.
-
-CC is responsible for flagging when docs are stale and proposing updates as part of normal work. Never let a session end with undocumented architectural or workflow decisions.
-
-**AI-updatable docs:** `docs/architecture.md`, `docs/conventions.md`, and `docs/environment.md` are stubs at scaffold time. They can be regenerated on demand — ask Claude to read the codebase and update them. Do this after choosing a stack, adding a major library, or onboarding to an existing project. See the File Ownership Map above for regeneration commands.
-
----
-
-## Quick Reference: Key Commands
-
-```bash
-# Dev
-# [fill in] dev server
-# [fill in] build
-# [fill in] lint
-# [fill in] test
-# [fill in] type-check
-
-# Git
-bash .scripts/sync-main.sh   # Fetch the default branch and fast-forward only if safe
-gh pr create --title "..." --body "..."    # Open a PR (CC does this; human merges)
-
-# Context management
-/clear               # Start fresh session (update HANDOFF.md first)
-```
+| `HANDOFF.md` | After a milestone and before `/clear` |
+| `docs/AGENT_TASKS.md`, `docs/tasks/` | Task state changes |
+| `docs/decisions.md` | A choice would look odd without its reason |
+| `docs/environment.md` | In the same commit as a new variable |
+| `docs/architecture.md`, `docs/conventions.md` | The stack or structure changes. Ask Claude to refresh them from the code. |
+| `docs/service-ceilings.md` | You add or change use of an external service |
+| `docs/agent-roster.json` | Models change. The session brief warns after 60 days. |
+| `PRODUCT.md`, `DESIGN.md` | The brand or product direction changes |

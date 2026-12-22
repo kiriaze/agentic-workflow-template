@@ -1,8 +1,8 @@
 {
-  "version": "2",
-  "note": "Single source of truth for agent model assignments. Edit here only — never hardcode models elsewhere.",
+  "version": "3",
+  "note": "One model per role. When models change, edit this file and the default in .codex/config.toml, then update last_verified.",
   "last_verified": "2026-12-21",
-  "freshness_check": "If today is more than 60 days past last_verified, ask the human to reconfirm these model IDs against current provider releases before spawning subagents, then update last_verified. The session-start hook warns when this is overdue.",
+  "escalation": "Use the orchestrator's model for architecture, bugs with an unknown cause, and security work that does not follow an existing pattern. Keep the assigned role.",
   "roles": {
     "orchestrator": {
       "cc": "claude-opus-5-6",
@@ -24,59 +24,5 @@
       "codex": "gpt-6-luna",
       "description": "Read-only exploration. Never modifies files."
     }
-  },
-  "routing": {
-    "effort_note": "Only xhigh needs overrides — high is the role default. xhigh escalates one tier for the rare cases AGENTS.md defines (cross-cutting bugs, security-critical work).",
-    "effort_overrides": {
-      "implementer": {
-        "xhigh": {
-          "cc": "claude-opus-5-6",
-          "codex": "gpt-6.3-astra"
-        }
-      },
-      "researcher": {
-        "xhigh": {
-          "cc": "claude-sonnet-5-6",
-          "codex": "gpt-6.2-sol"
-        }
-      }
-    },
-    "task_type_overrides": {
-      "architecture": {
-        "cc": "claude-opus-5-6",
-        "codex": "gpt-6.3-astra"
-      },
-      "security_review": {
-        "cc": "claude-sonnet-5-6",
-        "codex": "gpt-6.2-sol"
-      },
-      "ui_visual": {
-        "cc": "claude-sonnet-5-6",
-        "codex": "gpt-6.2-sol"
-      },
-      "docs_config": {
-        "cc": "claude-haiku-5-5",
-        "codex": "gpt-6-luna"
-      }
-    },
-    "task_effort_overrides": {
-      "security_review": {
-        "xhigh": "orchestrator"
-      }
-    }
-  },
-  "priority": [
-    "task_effort_overrides",
-    "task_type_overrides",
-    "effort_overrides",
-    "roles"
-  ],
-  "task_type_labels": {
-    "architecture": "New abstraction, cross-cutting design, ≥5 files, data model changes",
-    "security_review": "Auth, API key handling, RLS, rate limiting, storage access patterns",
-    "ui_visual": "Component or layout work, no logic change",
-    "docs_config": "Markdown, env vars, config files, manifest changes",
-    "implementation": "Default — code changes with a clear spec",
-    "research": "Read-only; exploration and summarization"
   }
 }
