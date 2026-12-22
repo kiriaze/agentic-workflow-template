@@ -13,7 +13,7 @@
 
 set -uo pipefail
 
-PY=$(cat <<'PYEOF'
+IFS= read -r -d '' PY <<'PYEOF' || true
 import json, os, re, shlex, sys
 
 
@@ -21,6 +21,10 @@ def commands(text):
     # Split simple shell lists and pipelines without evaluating any shell syntax.
     # Aliases, expansions and arbitrary shell programs are outside this heuristic.
     separators = ";&|()\n"
+    # Strip shell comments before tokenizing so apostrophes in them cannot
+    # swallow a command. Preserve quoted strings, escapes and inline hashes.
+    text = re.sub(r"""('[^']*'|"(?:\\.|[^"\\])*"|\\.)|(^|[\s;&|()])#[^\n]*""",
+                  r"\1\2", text)
     lexer = shlex.shlex(text, posix=True, punctuation_chars=separators)
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
@@ -42,16 +46,24 @@ def reason(words):
         words = words[1:]
     while words and (re.match(r"^[A-Za-z_]\w*=", words[0]) or
                      os.path.basename(words[0]) in ("sudo", "env", "command", "exec", "time", "xargs")):
-        words = words[1:]
+        wrapper, words = os.path.basename(words[0]), words[1:]
         while words and words[0].startswith("-"):
-            words = words[1:]
+            takes_value = wrapper == "sudo" and words[0] in ("-u", "--user", "-g", "--group")
+            words = words[2 if takes_value else 1:]
     if not words:
         return
     name, args = os.path.basename(words[0]), words[1:]
     if name in ("bash", "sh", "zsh", "dash") and len(args) >= 2 and re.fullmatch("-[a-zA-Z]*c", args[0]):
         return scan(commands(args[1]))
-    if name == "find" and "-delete" in args:
-        return "find -delete"
+    if name == "find":
+        if "-delete" in args:
+            return "find -delete"
+        for index, arg in enumerate(args):
+            if arg in ("-exec", "-execdir"):
+                end = next((i for i in range(index + 1, len(args)) if args[i] in (";", "+")), len(args))
+                label = reason(args[index + 1:end])
+                if label:
+                    return label
     if name == "git":
         # Global options precede the subcommand. Some consume another token.
         while args and args[0].startswith("-"):
@@ -113,10 +125,9 @@ try:
 except (ValueError, AttributeError, TypeError):
     pass
 PYEOF
-)
 
 if command -v python3 >/dev/null 2>&1; then
-  RESULT=$(python3 -c "$PY" 2>/dev/null || true)
+  RESULT=$(python3 -I -c "$PY" 2>/dev/null || true)
 else
   # Degraded mode: python3 unavailable. Match the raw payload without JSON parsing
   # or quote-stripping — cruder (quoted mentions may false-positive), but a guard

@@ -7,6 +7,9 @@ import json, os, shutil, subprocess, tempfile
 from pathlib import Path
 
 blocked = [
+    "git reset --hard # don't keep changes", "sudo -u root rm -rf build",
+    "find build -type d -exec rm -rf {} +", r"find . -execdir git reset --hard \;",
+    "echo file#tag; rm -rf build", "echo ok # don't fail\nrm -rf build",
     "if true; then git reset --hard; fi", "if true; then rm -rf build; fi",
     "while true; do git stash clear; done",
     "git reset HEAD~1 --hard", "git push origin +main", "git push -uf",
@@ -21,6 +24,8 @@ blocked = [
     ["git", "reset", "--hard"], ["bash", "-lc", "git reset --hard"],
 ]
 allowed = [
+    "sudo -u root echo 'rm -rf build'", "find . -exec echo rm -rf {} +",
+    "echo ok # don't run git reset --hard", "echo '#'; echo 'rm -rf x'",
     "rm --force one-file.txt", "rm -f x", "rm -- -rf", "git reset HEAD~1",
     "git push -u origin main", "git branch -d old", "git checkout main",
     "git restore --staged .", "git worktree remove path", "find . -print",
@@ -30,8 +35,8 @@ allowed = [
 ]
 failures = []
 
-def check(command, expected, env=None):
-    result = subprocess.run(["/bin/bash", "guard-destructive.sh"], env=env,
+def check(command, expected, env=None, cwd=None):
+    result = subprocess.run(["/bin/bash", Path("guard-destructive.sh").resolve()], env=env, cwd=cwd,
                             input=json.dumps({"tool_input": {"command": command}}),
                             text=True, capture_output=True)
     if result.returncode != expected or (expected == 2 and "BLOCKED" not in result.stderr):
@@ -42,6 +47,8 @@ for command in blocked:
 for command in allowed:
     check(command, 0)
 with tempfile.TemporaryDirectory() as folder:
+    Path(folder, "json.py").write_text("raise ImportError")
+    check("git stash clear", 2, cwd=folder)
     for name in ("cat", "grep"):
         Path(folder, name).symlink_to(shutil.which(name))
     for command in ("git reset --hard", "rm -rf x", "git push --force"):
