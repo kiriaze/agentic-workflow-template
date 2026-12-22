@@ -498,7 +498,7 @@ if [[ -d "$BACKUP_DIR" ]]; then
 # TASK-000: Adapt scaffold content from backups
 
 **Status:** \`ready\`
-**Assigned to:** \`claude-sonnet-4-6\`
+**Assigned to:** \`claude-sonnet-5-6\`
 **Branch:** main
 **Task type:** \`docs_config\`
 
@@ -551,7 +551,7 @@ MD
   python3 -c "
 path = 'docs/AGENT_TASKS.md'
 old = '_No active tasks. See next steps in HANDOFF.md._'
-new = '| TASK-000 | Adapt scaffold content from backups | \`ready\` | \`claude-sonnet-4-6\` | main | \`docs_config\` | [spec](docs/tasks/TASK-000-adapt-scaffold.md) |'
+new = '| TASK-000 | Adapt scaffold content from backups | \`ready\` | \`claude-sonnet-5-6\` | main | \`docs_config\` | [spec](docs/tasks/TASK-000-adapt-scaffold.md) |'
 content = open(path).read().replace(old, new, 1)
 open(path, 'w').write(content)
 "
