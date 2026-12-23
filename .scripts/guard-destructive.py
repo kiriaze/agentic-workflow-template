@@ -10,6 +10,8 @@ import sys
 SHELL = r"(?:^|(?<=[\s;&|(/]))(?:ba|z|da)?sh(?=[\s<]|$)"
 QUOTED = r"""'[^']*'|"(?:\\.|[^"\\])*\""""
 GIT = r"(?:^|[\s/])git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*?"
+# gh accepts its repository option before or between the subcommands.
+GH_REPO = r"(?:(?:-R|--repo)(?:\s*=\s*|\s*)[^\s-]\S*\s+)*"
 RISKY = [(label, re.compile(pattern, re.S)) for label, pattern in [
     ("recursive delete", r"(?:^|[\s/])rm\s(?:.*\s)?(?:-[a-zA-Z]*[rR]|--recursive)"),
     ("find -delete", r"(?:^|[\s/])find\s.*\s-delete\b"),
@@ -23,7 +25,7 @@ RISKY = [(label, re.compile(pattern, re.S)) for label, pattern in [
     ("git stash clear", GIT + r"stash\s+clear"),
     ("forced worktree removal", GIT + r"worktree\s+remove\s(?:.*\s)?(?:-f|--force)"),
     ("skipped commit checks", GIT + r"(?:commit\s(?:.*\s)?-n(?:\s|$)|\w+\s(?:.*\s)?--no-verify)"),
-    ("merge or repository delete", r"(?:^|\s)gh\s+(?:pr\s+merge|repo\s+delete)"),
+    ("merge or repository delete", r"(?:^|\s)gh\s+" + GH_REPO + r"(?:pr\s+" + GH_REPO + r"merge|repo\s+" + GH_REPO + r"delete)"),
 ]]
 
 

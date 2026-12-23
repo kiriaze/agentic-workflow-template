@@ -25,6 +25,7 @@ risky = [
     "git stash clear", "git worktree remove --force path", "echo hello&&git reset --hard",
     ["git", "reset", "--hard"],
     # Steps the workflow reserves for a human.
+    "gh -R o/r pr merge 1", "gh --repo=o/r pr merge 1", "gh pr -R o/r merge 1", "gh -Ro/r repo delete x",
     "gh pr merge 5 --squash", "gh repo delete x --yes", "git commit --no-verify -m x", "git commit -n -m x",
 ]
 safe = [
@@ -35,7 +36,7 @@ safe = [
     'git commit -m "git reset --hard"', "echo '#'; echo 'rm -rf x'", "echo ok # don't run git reset --hard",
     "cat > n.md <<'EOF'\nrm -rf build\nEOF", "cat > x.sh <<'EOF'\nrm -rf build\nEOF",
     "git commit -m \"$(cat <<'EOF'\nfix: don't git reset --hard\nEOF\n)\"",
-    "git push origin main && echo --force", "gh pr view 5", "docker run --rm -it image",
+    "git push origin main && echo --force", "gh pr view 5", "gh -R o/r pr view 1", "gh -R o/r pr list --search merge", "docker run --rm -it image",
     ["git", "commit", "-m", "fix: git reset --hard"],
 ]
 hook = Path("guard-destructive.sh").resolve()
