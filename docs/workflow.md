@@ -55,7 +55,8 @@ cd .claude/worktrees/feat/name
 ## Delegating a task
 
 `docs/agent-roster.json` names one model per role. Use the orchestrator's model for architecture,
-bugs with an unknown cause, and security work that does not follow an existing pattern.
+bugs with an unknown cause, security work that does not follow an existing pattern, and every
+xhigh security review, familiar pattern or not. The role stays the same.
 Never give implementation to the researcher's model unless the spec meets every limit below.
 
 One spec file is one session. It must contain everything the implementer needs:

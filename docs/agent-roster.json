@@ -2,7 +2,7 @@
   "version": "3",
   "note": "One model per role. When models change, edit this file and the default in .codex/config.toml, then update last_verified.",
   "last_verified": "2026-12-21",
-  "escalation": "Use the orchestrator's model for architecture, bugs with an unknown cause, and security work that does not follow an existing pattern. Keep the assigned role.",
+  "escalation": "Use the orchestrator's model for architecture, bugs with an unknown cause, security work that does not follow an existing pattern, and every xhigh security review. Keep the assigned role.",
   "roles": {
     "orchestrator": {
       "cc": "claude-opus-5-6",
