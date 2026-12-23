@@ -30,8 +30,9 @@ Apply to every task — these close the most common failure modes.
 - **Surgical changes** — Touch only what the task requires. Every changed line must trace to the user's request. Match existing style. Surface unrelated issues — don't fix them silently.
 - **Surface conflicts** — If two codebase patterns contradict, pick the more recent/tested one, explain why, and flag the other for cleanup. Average code that satisfies both is the worst code.
 - **Read before writing** — Before adding code, read immediate context: exports, callers, shared utilities in scope. "Looks orthogonal" is not safe. Ask if unsure why something is structured a certain way.
+- **Check past decisions** — Read `docs/decisions.md` before changing the workflow or architecture, or undoing something that looks odd. If you disagree with an entry, raise it with the user; don't reverse it silently. Record new decisions there in the same PR.
 - **Fail loud** — "Completed" is wrong if anything was skipped silently. Surface uncertainty; don't bury it.
-- **Never destroy without approval** — no recursive/forced deletes, force-push, hard reset, file overwrite outside the task, or data drop without explicit per-action user approval. Inspect the target first; if it contradicts how it was described, or you didn't create it, stop and surface it. A hook blocks the worst commands; this rule covers everything the hook can't see.
+- **Never destroy without approval** — no recursive/forced deletes, force-push, hard reset, file overwrite outside the task, or data drop without explicit per-action user approval. Inspect the target first; if it contradicts how it was described, or you didn't create it, stop and surface it. A hook catches common commands (Claude Code asks the user, Codex blocks); this rule covers everything the hook can't see. Never work around it.
 
 ---
 
@@ -49,12 +50,12 @@ Apply to every task — these close the most common failure modes.
 - **Plan first** — map all touch points before writing when a change touches more than ~3 files.
 - **Plans live in this repo** — plans go in `docs/plans/`, task specs in `docs/tasks/`. Plan filename: `<verb>-<subject>.md` tied to the task. Never a global path, never a generated slug.
 - **Register at plan approval** — the moment a plan is approved, add the `AGENT_TASKS.md` row and spec file with an assignee. Never self-assign and implement in one step: state the assignment, get the normal go-ahead, then start.
-- **Run project gates** on all non-docs changes. Run shared workflow tests only for changes under `.scripts/`, `.codex/`, `.claude/` or `.git-hooks/`.
+- **Run project gates** on all non-docs changes.
 - **Verify the baseline before building** — before implementing against an existing branch or task, run quality gates first. A red baseline is a finding to report, not a state to silently inherit.
 - **ALWAYS comment inline suppressions** — e.g. `@ts-ignore`, `# noqa`, `# type: ignore`; include the reason.
 - **ONE logical unit per commit** — prefix: `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`; subject ≤ 72 chars.
 - **ALWAYS use only the user's git identity** — omit `Co-Authored-By` and AI signatures.
-- **ALWAYS create a worktree before touching any `src/` file** — `bash .scripts/sync-main.sh --worktree [branch]`
+- **ALWAYS create a worktree before touching any `src/` file** — `git fetch origin`, then `git worktree add --no-track -b [branch] .claude/worktrees/[branch] origin/HEAD`. No remote: skip the fetch and use `HEAD` (details: `docs/workflow.md`)
 - **ALWAYS open a draft PR automatically when quality gates pass** — no prompting needed; human reviews and merges.
 - **ALWAYS remove the worktree and local branch after the PR is merged** — `git worktree remove .claude/worktrees/[branch] && git branch -d [branch]`
 - **ALWAYS update AGENT_TASKS.md on task state changes** — on completion: delete the spec file from `docs/tasks/`, remove the Active Tasks row, add one Completed Tasks row with the PR number.
@@ -96,9 +97,8 @@ Default: **`high`**. Escalate to **`xhigh`** only for:
 
 ## Project Init
 
-0. **If `.scaffold-backups/` exists** (upgrade) — `setup.sh` created `docs/tasks/TASK-000-adapt-scaffold.md` automatically. The session-start hook injects it; execute it before anything else. Claude reads the backups, fills in all `[fill in]` placeholders, creates `.scripts/quality-gates.sh` for the detected stack, and reports what was migrated. Skip on fresh projects.
-1. Run `bash .scripts/sync-main.sh` from the root. Only a clean local default branch behind its remote fast-forwards.
-2. `git config core.hooksPath .git-hooks`
+1. With a remote, run `git fetch origin`. On a clean default branch, also run `git pull --ff-only`. Never switch branches or pull into a task branch to do this.
+2. New clone only: `git config core.hooksPath .git-hooks`
 3. Read `HANDOFF.md` — current task, next steps, known issues.
 4. Invoke `using-superpowers` — establish skill awareness.
 5. For UI/design work: confirm `PRODUCT.md` exists before starting — run `impeccable teach` (or equivalent) if missing.
@@ -112,7 +112,7 @@ Apply automatically — these are prescriptive, not suggestions.
 ### Session start
 
 On your FIRST response of any session:
-1. Invoke `using-superpowers` via the Skill tool (no Skill tool → see `docs/model-tiers.md` fallbacks).
+1. Invoke `using-superpowers` via the Skill tool (no Skill tool → see `docs/workflow.md` fallbacks).
 2. Claude Code and Codex use `SessionStart` to inject HANDOFF.md and AGENT_TASKS.md each session. If no `<session-start-brief>` block is in context, read `HANDOFF.md` and `docs/AGENT_TASKS.md` directly. Acknowledge the current task and next steps.
 3. Report `ready` or `in-progress` tasks from AGENT_TASKS.md.
 4. State your proposed next action and wait for confirmation.
@@ -146,7 +146,7 @@ For multi-step tasks: after each significant step, state what was done, what's v
 | Before shipping any user-facing feature | `impeccable:harden` (or equivalent hardening review) |
 | Auth, API keys, rate limiting, or API routes | `security-review` |
 
-No Skill tool in this harness? Every skill step above has a skill-less fallback prompt in `docs/model-tiers.md` — use it; never skip the step silently.
+No Skill tool in this harness? Every skill step above has a skill-less fallback prompt in `docs/workflow.md` — use it; never skip the step silently.
 
 ### Deployment
 
@@ -166,11 +166,10 @@ _[Fill in after stack is chosen — e.g. "Hosted on Vercel — invoke `deploy-to
 | **Researcher**   | Read-only exploration. Never modifies files.                 |
 
 - **ALWAYS use `isolation: "worktree"`** for every agent that modifies files.
-- **Respect model floors and the complexity ceiling** in `docs/model-tiers.md` when delegating — exact file list, do-not-touch list, concrete acceptance criteria, no open-ended exploration.
+- **Respect the task limits** in `docs/workflow.md` when delegating — exact file list, do-not-touch list, concrete acceptance criteria, no open-ended exploration.
 - Approved plan with independent tasks → invoke `subagent-driven-development`.
 - Implementation complete + quality gates pass → invoke `finishing-a-development-branch`.
 - Agents PUSH to branch; human reviews, approves, and merges to the default branch.
-- Start each session with `bash .scripts/sync-main.sh` from the repository root.
 
 ---
 
@@ -178,13 +177,12 @@ _[Fill in after stack is chosen — e.g. "Hosted on Vercel — invoke `deploy-to
 
 | File                               | Read when                                                                          |
 | ---------------------------------- | ---------------------------------------------------------------------------------- |
-| `docs/workflow.md`                 | **Start here** — onboarding, or unclear how CC/Codex/human fit together            |
+| `docs/workflow.md`                 | **Start here** — roles, delegation limits, worktrees, PRs, fallbacks without skills |
+| `docs/decisions.md`                | Before undoing, redesigning or questioning an existing choice                      |
 | `docs/architecture.md`             | Touching unfamiliar code, adding routes/hooks, or making structural decisions      |
 | `docs/conventions.md`              | Always inlined via `@` above                                                       |
 | `docs/environment.md`              | Setting up, debugging config, or adding/changing env vars                          |
-| `docs/multi-agent.md`              | Orchestrating parallel work, spinning up worktrees, or managing Codex token limits |
-| `docs/agent-roster.json`           | Resolving which model to use for a role, effort level, or task type                |
-| `docs/model-tiers.md`              | Delegating to a mid/small model, or running a skill step without the Skill tool    |
+| `docs/agent-roster.json`           | Resolving which model to use for a role                                            |
 | `docs/service-ceilings.md`         | Adding or changing calls to any external service (quotas, rate limits, scaling)    |
 | `docs/plans/planning-template.md`  | Writing a handoff spec for an Implementer or Codex task                            |
 | `docs/AGENT_TASKS.md`              | Checking live task status or picking up an in-progress spec                        |

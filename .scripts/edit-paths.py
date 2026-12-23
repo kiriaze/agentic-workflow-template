@@ -41,7 +41,7 @@ def check_branch(path):
     if branch in {"main", "master"} or default == f"refs/remotes/origin/{branch}":
         sys.exit(f"BLOCKED: Cannot write to src/ directly on '{branch}'.\n"
                  "Create a feature branch before modifying source files:\n"
-                 "  bash .scripts/sync-main.sh --worktree feat/task-name\n"
+                 "  git worktree add --no-track -b feat/task-name .claude/worktrees/feat/task-name origin/HEAD\n"
                  f"File attempted: {path}")
 
 

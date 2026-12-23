@@ -24,7 +24,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] || exit 2; cd \"$CLAUDE_PROJECT_DIR\" || exit 2; bash \"$CLAUDE_PROJECT_DIR/.scripts/guard-destructive.sh\""
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] || exit 2; cd \"$CLAUDE_PROJECT_DIR\" || exit 2; bash \"$CLAUDE_PROJECT_DIR/.scripts/guard-destructive.sh\" ask"
           }
         ]
       }

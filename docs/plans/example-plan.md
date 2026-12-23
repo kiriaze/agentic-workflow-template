@@ -83,8 +83,9 @@ src/components/dashboard/DashboardView.tsx — add "load more" trigger
 ### Setup steps
 
 ```bash
-# For new work only. For resumed work, run bash .scripts/sync-main.sh in the assigned worktree.
-bash .scripts/sync-main.sh --worktree feat/reviews-pagination
+# New work only. Resume existing work in its assigned worktree.
+git fetch origin
+git worktree add --no-track -b feat/reviews-pagination .claude/worktrees/feat/reviews-pagination origin/HEAD
 cd ".claude/worktrees/feat/reviews-pagination"
 ```
 

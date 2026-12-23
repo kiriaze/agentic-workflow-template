@@ -39,6 +39,9 @@ git mv src/file.ts docs/file.md
 check "blocks rename out of src on main" 1 "$hooks/pre-commit"
 git branch -m master
 check "blocks rename out of src on master" 1 "$hooks/pre-commit"
+git branch -m trunk
+git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+check "blocks rename out of src on a custom default branch" 1 "$hooks/pre-commit"
 git branch -m feature
 check "allows rename on feature branch" 0 "$hooks/pre-commit"
 mkdir .scripts

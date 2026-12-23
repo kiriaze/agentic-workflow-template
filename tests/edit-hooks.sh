@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
 # Check Claude and Codex edit payloads without invoking the project's actual linter.
 set -euo pipefail
-cd "$(dirname "$0")"
-python3 - "$@" <<'PY'
+cd "$(dirname "$0")/../.scripts"
+python3 - <<'PY'
 import json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-
-# Only the installer fixture opts in to running pristine template commands.
-template = sys.argv[1:] == ["--template-hooks"]
 
 # Isolate Git from the invoking checkout, including when run by a commit hook.
 env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -18,7 +15,7 @@ with tempfile.TemporaryDirectory(prefix="hook test ") as folder:
     scripts = root / ".scripts"
     scripts.mkdir()
     for script in ("auto-lint.sh", "check-branch.sh", "edit-paths.py",
-                   "session-start.sh", "guard-destructive.sh"):
+                   "session-start.sh", "guard-destructive.sh", "guard-destructive.py"):
         shutil.copy(script, scripts)
     (root / ".codex").mkdir()
     (root / ".codex/hooks.json").touch()
@@ -43,8 +40,7 @@ with tempfile.TemporaryDirectory(prefix="hook test ") as folder:
         (unrelated / ".scripts" / script.name).write_text("echo wrong-repo >&2; exit 99")
     for config, edit in [("../.codex/hooks.json", "apply_patch"),
                          ("../.claude/settings.json", "Edit")]:
-        if template:
-            hooks = json.loads(Path(config).read_text())["hooks"]
+        hooks = json.loads(Path(config).read_text())["hooks"]
         client = dict(env)
         if edit == "apply_patch":
             client.pop("CLAUDE_PROJECT_DIR", None)
@@ -55,38 +51,37 @@ with tempfile.TemporaryDirectory(prefix="hook test ") as folder:
             script = {"SessionStart": "session-start", "PostToolUse": "auto-lint",
                       "PreToolUse": "guard-destructive" if tool == "Bash" else "check-branch"}[event]
             payload = json.dumps({"cwd": str(session), "tool_name": tool, "tool_input": inputs})
-            if template:
-                commands = [hook["command"] for group in hooks[event]
-                            if re.search(group.get("matcher", ""), tool)
-                            for hook in group["hooks"] if hook.get("type") == "command"]
-                assert len(commands) == 1, (script, commands)
-                argv = ["sh", "-c", commands[0]]
-            else:
-                checkout = root if session == nested else session
-                argv = ["bash", checkout / ".scripts" / (script + ".sh")]
-                launch = session
-            return subprocess.run(argv, cwd=launch, env=client, input=payload,
+            commands = [hook["command"] for group in hooks[event]
+                        if re.search(group.get("matcher", ""), tool) for hook in group["hooks"]]
+            assert len(commands) == 1 and script in commands[0], (script, commands)
+            return subprocess.run(["sh", "-c", commands[0]], cwd=launch, env=client, input=payload,
                                   text=True, capture_output=True)
 
         def change(path):
             return ({"patch": f"*** Update File: {path}"} if edit == "apply_patch"
                     else {"file_path": str(path)})
 
-        for launch in ((nested, outside, unrelated) if template else (nested,)):
+        def stopped(result):
+            # Claude Code asks the user. Codex cannot ask, so it must block.
+            if edit == "Edit":
+                return result.returncode == 0 and '"permissionDecision": "ask"' in result.stdout
+            return result.returncode == 2 and "BLOCKED" in result.stderr
+
+        for launch in (nested, outside, unrelated):
             brief = configured("SessionStart", launch=launch)
             assert brief.returncode == 0 and "<session-start-brief>" in brief.stdout, brief
             guard = configured("PreToolUse", "Bash", launch=launch, command="git reset --hard")
-            assert guard.returncode == 2 and "BLOCKED" in guard.stderr, guard
+            assert stopped(guard), guard
             guard = configured("PreToolUse", edit, launch=launch, **change(target.name))
             assert guard.returncode == 2 and str(target) in guard.stderr, guard
             lint = configured("PostToolUse", edit, launch=launch, **change(target.name))
             assert lint.returncode == 0 and lint.stdout.strip() == f"--fix -- {target}", lint
-        if template and edit == "apply_patch":
+        if edit == "apply_patch":
             brief = configured("SessionStart", launch=unrelated, session=outside)
             assert brief.returncode == 0 and not brief.stdout, brief
         for command in ("git reset --hard", "rm -Rf folder", "git -C folder reset --hard"):
             guard = configured("PreToolUse", "Bash", command=command)
-            assert guard.returncode == 2 and "BLOCKED" in guard.stderr, guard
+            assert stopped(guard), guard
         # A src ancestor outside the checkout must not protect the entire repo.
         docs = ({"patch": "*** Add File: ../docs/guide.md"} if edit == "apply_patch"
                 else {"file_path": "../docs/guide.md"})

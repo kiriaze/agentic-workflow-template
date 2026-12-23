@@ -49,7 +49,7 @@ Create `docs/tasks/TASK-NNN.md` with this structure, then add one row to Active 
 # TASK-NNN: [Short title]
 
 **Status:** `ready` | `in-progress` | `review`
-**Assigned to:** `claude-sonnet-5-6` | `codex` | `unassigned`
+**Assigned to:** `implementer` | `codex` | `unassigned`
 **Branch:** `feat/short-description`
 **Task type:** `architecture` | `security_review` | `ui_visual` | `docs_config` | `implementation` | `research`
 
@@ -80,8 +80,9 @@ Create `docs/tasks/TASK-NNN.md` with this structure, then add one row to Active 
 ## Setup steps
 
 \`\`\`bash
-# For new work only. For resumed work, run bash .scripts/sync-main.sh in the assigned worktree.
-bash .scripts/sync-main.sh --worktree [branch-name]
+# New work only. Resume existing work in its assigned worktree.
+git fetch origin
+git worktree add --no-track -b [branch-name] .claude/worktrees/[branch-name] origin/HEAD
 cd ".claude/worktrees/[branch-name]"
 \`\`\`
 
