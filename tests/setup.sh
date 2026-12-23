@@ -111,6 +111,34 @@ git -C "$template" show main~1:docs/workflow.md | cmp -s - "$tmp/old/docs/workfl
 install "$tmp/old"
 cmp -s "$tmp/old/docs/workflow.md" "$template/docs/workflow.md" || fail "did not update a published version"
 
+# A retained hook that runs the old suites would block every commit, so stop first.
+legacy="$tmp/legacy"
+install "$legacy"
+mkdir -p "$legacy/.scripts"
+printf '#!/bin/sh\nexit 1\n' > "$legacy/.scripts/workflow-gates.sh"
+printf '#!/bin/sh\necho ran > custom-ran\n' > "$legacy/custom-check.sh"
+cat > "$legacy/.git-hooks/pre-commit" <<'HOOK'
+#!/bin/sh
+sh custom-check.sh || exit 1
+# .scripts/workflow-gates.sh in a comment is harmless
+if [ -f ".scripts/workflow-gates.sh" ]; then
+  bash .scripts/workflow-gates.sh || exit 1
+fi
+HOOK
+rm "$legacy/.scripts/guard-destructive.py"
+git -C "$legacy" add -A
+git -C "$legacy" -c core.hooksPath=/dev/null commit -qm "chore: legacy"
+cp -R "$legacy" "$tmp/legacy-before"
+if bash "$template/setup.sh" "$legacy" > "$tmp/log" 2>&1; then fail "installed over a legacy hook"; fi
+diff -r "$legacy" "$tmp/legacy-before" || fail "changed the project before stopping"
+grep -q '.git-hooks/pre-commit:5:' "$tmp/log" || fail "no line to remove"
+if grep -q '.git-hooks/pre-commit:3:' "$tmp/log"; then fail "flagged a comment"; fi
+printf '#!/bin/sh\nsh custom-check.sh || exit 1\n' > "$legacy/.git-hooks/pre-commit"
+install "$legacy"
+git -C "$legacy" add -A
+git -C "$legacy" commit -qm "chore: update workflow" || fail "commit blocked after migration"
+[[ -f "$legacy/custom-ran" ]] || fail "custom check no longer runs"
+
 # Existing Git hooks keep working.
 git init -q "$tmp/husky"
 git -C "$tmp/husky" config core.hooksPath .husky

@@ -23,7 +23,9 @@ FILES=(
   docs/plans/example-plan.md docs/plans/planning-template.md docs/tasks/.gitkeep
 )
 # Shipped by earlier versions. Reported so you can remove them, never deleted here.
-RETIRED=(docs/multi-agent.md docs/model-tiers.md .scripts/sync-main.sh .scripts/workflow-gates.sh)
+RETIRED=(docs/multi-agent.md docs/model-tiers.md .scripts/sync-main.sh .scripts/workflow-gates.sh
+  .scripts/test-edit-hooks.sh .scripts/test-gate-wiring.sh .scripts/test-git-hooks.sh
+  .scripts/test-session-start.sh .scripts/test-shell-guard.sh .scripts/test-sync-main.sh)
 
 target=${1:-}
 if [[ $# != 1 || -z "$target" ]]; then
@@ -59,8 +61,6 @@ if [[ $(git -C "$template" rev-parse --show-toplevel 2>/dev/null) == "$template"
     fi
   done
 fi
-[[ -e .git ]] || git init -q
-
 # True when the default branch once held exactly these bytes at this same path.
 is_unedited_copy() {
   local hash
@@ -79,6 +79,44 @@ has_link() {
   done
   return 1
 }
+
+# True when installing would add or overwrite this file rather than keep the project's.
+will_replace() {
+  ! has_link "$1" && { [[ ! -e "$1" ]] || cmp -s -- "$template/$1" "$1" || is_unedited_copy "$1"; }
+}
+
+# Older versions ran their own test suites at commit time. Those suites fail against the current
+# scripts, so a hook that still calls them would block every commit. Stop before changing anything.
+legacy_call='workflow-gates\.sh|\.scripts/test-(edit-hooks|gate-wiring|git-hooks|session-start|shell-guard|sync-main)\.sh'
+hook_files=(.git-hooks/pre-commit .husky/pre-commit .scripts/quality-gates.sh)
+hooks_dir=$(git config --get core.hooksPath 2>/dev/null || true)
+[[ -n "$hooks_dir" ]] || hooks_dir=$(git rev-parse --git-common-dir 2>/dev/null || echo .git)/hooks
+[[ "$hooks_dir" == .git-hooks ]] || hook_files+=("$hooks_dir/pre-commit")
+blockers=()
+for file in "${hook_files[@]}"; do
+  [[ -f "$file" ]] || continue
+  [[ "$file" != .git-hooks/pre-commit ]] || ! will_replace "$file" || continue
+  while IFS= read -r match; do
+    script=$(grep -oE "$legacy_call" <<< "${match#*:}" | head -n 1)
+    [[ -f ".scripts/${script##*/}" ]] && blockers+=("$file:$match")
+  done < <(grep -nE "$legacy_call" "$file" | grep -vE '^[0-9]+:[[:space:]]*#' || true)
+done
+if [[ ${#blockers[@]} -gt 0 ]]; then
+  {
+    echo "STOPPED: nothing was changed. These lines run test suites from an older template version,"
+    echo "which would fail after this update and block every commit:"
+    printf '  %s\n' "${blockers[@]}"
+    echo
+    echo "To migrate:"
+    echo "  1. Delete each command above, with the if/fi around it if it has one. In the template's"
+    echo "     old hook that is the block starting: if [ -f \".scripts/workflow-gates.sh\" ]"
+    echo "  2. Keep your own checks, such as the call to .scripts/quality-gates.sh."
+    echo "  3. Commit that change, then run this command again."
+  } >&2
+  exit 1
+fi
+
+[[ -e .git ]] || git init -q
 
 added=() updated=() kept=()
 for file in "${FILES[@]}"; do
