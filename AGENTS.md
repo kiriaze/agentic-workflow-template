@@ -55,7 +55,7 @@ Apply to every task — these close the most common failure modes.
 - **ALWAYS comment inline suppressions** — e.g. `@ts-ignore`, `# noqa`, `# type: ignore`; include the reason.
 - **ONE logical unit per commit** — prefix: `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`; subject ≤ 72 chars.
 - **ALWAYS use only the user's git identity** — omit `Co-Authored-By` and AI signatures.
-- **ALWAYS create a worktree before touching any `src/` file** — `git fetch origin`, then `git worktree add --no-track -b [branch] .claude/worktrees/[branch] origin/HEAD` (details: `docs/workflow.md`)
+- **ALWAYS create a worktree before touching any `src/` file** — `git fetch origin`, then `git worktree add --no-track -b [branch] .claude/worktrees/[branch] origin/HEAD`. No remote: skip the fetch and use `HEAD` (details: `docs/workflow.md`)
 - **ALWAYS open a draft PR automatically when quality gates pass** — no prompting needed; human reviews and merges.
 - **ALWAYS remove the worktree and local branch after the PR is merged** — `git worktree remove .claude/worktrees/[branch] && git branch -d [branch]`
 - **ALWAYS update AGENT_TASKS.md on task state changes** — on completion: delete the spec file from `docs/tasks/`, remove the Active Tasks row, add one Completed Tasks row with the PR number.
@@ -97,7 +97,7 @@ Default: **`high`**. Escalate to **`xhigh`** only for:
 
 ## Project Init
 
-1. Run `git fetch origin`. On a clean default branch, also run `git pull --ff-only`. Never switch branches or pull into a task branch to do this.
+1. With a remote, run `git fetch origin`. On a clean default branch, also run `git pull --ff-only`. Never switch branches or pull into a task branch to do this.
 2. New clone only: `git config core.hooksPath .git-hooks`
 3. Read `HANDOFF.md` — current task, next steps, known issues.
 4. Invoke `using-superpowers` — establish skill awareness.
