@@ -8,7 +8,7 @@ Projects get their own empty copy of this file, not this one.
 project of its own. A change that adds upkeep needs a real failure behind it.
 
 ## 2026-12-21: Simplify once, then stop
-**Why:** the workflow had more test code (616 lines) than hook and script code (478). Prop OS needed
+**Why:** the workflow had more test code (616 lines) than hook and script code (478). one adopting project needed
 a 979-line PR to adopt one update.
 **Rule:** change this template only when something failed in a real project. Link that failure in the PR.
 
