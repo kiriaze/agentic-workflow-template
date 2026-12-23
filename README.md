@@ -75,8 +75,11 @@ Pull the template, then run the same command on a branch of your project.
 
 Nothing is deleted. You only need to look at the listed files. To have an agent do it, ask:
 "Compare the listed files with the template and suggest which changes we want." Review the result
-with `git diff` before you commit. Keep the template as a Git clone: its history is how the
-installer knows which files you edited.
+with `git diff` before you commit.
+
+"Never edited" means the file matches, byte for byte, a version of the same file on the template's
+default branch. Keep the template as a full Git clone. Without that history, existing files are left
+alone.
 
 ## Skills
 

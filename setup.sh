@@ -6,9 +6,10 @@
 #
 # One rule decides every file, so running this again is safe:
 #   missing                                         added
-#   an unedited copy from any template version       updated
+#   same bytes as a published version of that file   updated
 #   anything else                                   left alone and listed at the end
-# Nothing is deleted and no edited file is overwritten.
+# Nothing is deleted. "Published" means the history of the template's default branch.
+# Matching bytes cannot show why a project has them, so an exact copy counts as unedited.
 set -euo pipefail
 
 FILES=(
@@ -49,16 +50,24 @@ fi
 # An inherited GIT_DIR would point the checks below at the wrong repository.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 # History only counts if it belongs to the template, not to a repository around it.
-has_history=
+published=
 if [[ $(git -C "$template" rev-parse --show-toplevel 2>/dev/null) == "$template" ]]; then
-  has_history=1
+  for ref in refs/remotes/origin/HEAD refs/heads/main refs/heads/master; do
+    if git -C "$template" rev-parse --verify --quiet "$ref" >/dev/null; then
+      published=$ref
+      break
+    fi
+  done
 fi
 [[ -e .git ]] || git init -q
 
-# Git identifies content by hash, so it can tell whether the template ever shipped it.
+# True when the default branch once held exactly these bytes at this same path.
 is_unedited_copy() {
-  [[ -n "$has_history" && -f "$1" && -s "$1" ]] &&
-    git -C "$template" cat-file -e "$(git hash-object --no-filters -- "$1")" 2>/dev/null
+  local hash
+  [[ -n "$published" && -f "$1" && -s "$1" ]] || return 1
+  hash=$(git hash-object --no-filters -- "$1")
+  git -C "$template" log "$published" --first-parent -m --no-renames --raw --no-abbrev --format= -- "$1" |
+    awk -v hash="$hash" '$4 == hash { found = 1 } END { exit !found }'
 }
 
 # A link anywhere in the path could lead outside the project.
@@ -138,7 +147,7 @@ show "Updated (you had not edited these):" ${updated[@]+"${updated[@]}"}
 show "Left alone (edited in this project, or behind a link):" ${kept[@]+"${kept[@]}"}
 if [[ ${#kept[@]} -gt 0 ]]; then
   echo "  To see what changed upstream: git diff --no-index -- <file> \"$template/<file>\""
-  [[ -n "$has_history" ]] || echo "  This template copy has no Git history, so existing files could not be updated."
+  [[ -n "$published" ]] || echo "  This template copy has no default branch history, so existing files could not be updated."
 fi
 for file in "${RETIRED[@]}"; do
   [[ ! -e "$file" ]] || echo "No longer part of the template, remove it if unused: $file"

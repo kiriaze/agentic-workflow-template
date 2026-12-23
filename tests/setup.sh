@@ -89,6 +89,28 @@ echo '{"hooks":{"UserPromptSubmit":[{"hooks":[{"command":"bash .scripts/session-
 install "$tmp/older"
 grep -q "every message" "$tmp/log" || fail "no warning about the old brief hook"
 
+# Only a published version of the same path proves a file is unedited.
+git -C "$template" branch -M main
+git init -q "$tmp/paths"
+mkdir -p "$tmp/paths/docs"
+cp "$template/docs/architecture.md" "$tmp/paths/docs/environment.md"
+git -C "$template" checkout -qb unpublished
+echo "unpublished workflow" > "$template/docs/workflow.md"
+git -C "$template" commit -qam "unpublished"
+cp "$template/docs/workflow.md" "$tmp/paths/docs/workflow.md"
+git -C "$template" checkout -q main
+install "$tmp/paths"
+cmp -s "$tmp/paths/docs/environment.md" "$template/docs/architecture.md" || fail "replaced content from another path"
+[[ $(cat "$tmp/paths/docs/workflow.md") == "unpublished workflow" ]] || fail "replaced content from an unpublished branch"
+git clone -q --depth 1 "file://$template" "$tmp/shallow"
+git init -q "$tmp/old"
+mkdir -p "$tmp/old/docs"
+git -C "$template" show main~1:docs/workflow.md > "$tmp/old/docs/workflow.md"
+(template="$tmp/shallow"; install "$tmp/old")
+git -C "$template" show main~1:docs/workflow.md | cmp -s - "$tmp/old/docs/workflow.md" || fail "updated without history"
+install "$tmp/old"
+cmp -s "$tmp/old/docs/workflow.md" "$template/docs/workflow.md" || fail "did not update a published version"
+
 # Existing Git hooks keep working.
 git init -q "$tmp/husky"
 git -C "$tmp/husky" config core.hooksPath .husky
