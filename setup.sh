@@ -123,6 +123,8 @@ settings=()
 for file in .claude/settings.json .codex/hooks.json; do
   if will_replace "$file"; then settings+=("$template/$file"); else settings+=("$file"); fi
 done
+# Claude Code also runs hooks from this machine's local settings. It is only ever read.
+settings+=(.claude/settings.local.json)
 old_brief=$(python3 -I - "${settings[@]}" <<'PY'
 import json, sys
 for path in sys.argv[1:]:
@@ -191,7 +193,7 @@ fi
 
 # Never switch off hooks the project already uses.
 hooks=$(git config --get core.hooksPath || true)
-active=$(find "$(git rev-parse --git-common-dir)/hooks" -type f ! -name '*.sample' 2>/dev/null || true)
+active=$(find "$(git rev-parse --git-common-dir)/hooks" \( -type f -o -type l \) ! -name '*.sample' 2>/dev/null || true)
 hooks_warning=
 if [[ -z "$hooks" && -z "$active" ]]; then
   git config core.hooksPath .git-hooks
@@ -229,22 +231,30 @@ fi
 
 # A guard only works if the client's settings call it. Custom settings are never edited.
 python3 -I - <<'PY'
-import json, re
+import json, os, re
 problems = []
-for client, path, edits in (("Claude Code", ".claude/settings.json", ("Write", "Edit")),
-                            ("Codex", ".codex/hooks.json", ("apply_patch",))):
+for client, path, local, edits in (
+        ("Claude Code", ".claude/settings.json", ".claude/settings.local.json", ("Write", "Edit")),
+        ("Codex", ".codex/hooks.json", None, ("apply_patch",))):
+    current = path
     try:
-        with open(path) as file:
+        with open(current) as file:
             groups = json.load(file).get("hooks", {}).get("PreToolUse", [])
+        if local and os.path.exists(local):
+            current = local
+            with open(current) as file:
+                groups = groups + json.load(file).get("hooks", {}).get("PreToolUse", [])
         for tool, guard in [(tool, "check-branch.sh") for tool in edits] + [("Bash", "guard-destructive.sh")]:
-            wired = any(guard in hook.get("command", "")
+            # The whole file name must match, so "old-check-branch.sh" does not count.
+            name = re.compile(r"(?<![\w.-])" + re.escape(guard) + r"(?![\w.-])")
+            wired = any(name.search(hook.get("command", ""))
                         for group in groups
                         if group.get("matcher", "") in ("", "*") or re.search(group["matcher"], tool)
                         for hook in group.get("hooks", []))
             if not wired:
                 problems.append(f"GUARD NOT WIRED: {client}, PreToolUse, {tool}: {guard} ({path})")
     except (OSError, ValueError, AttributeError, TypeError, re.error):
-        problems.append(f"GUARD NOT VERIFIED: {client}: could not read {path}")
+        problems.append(f"GUARD NOT VERIFIED: {client}: could not read {current}")
 if problems:
     print()
     print("\n".join(problems))

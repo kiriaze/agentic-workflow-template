@@ -141,8 +141,14 @@ git -C "$template" commit -qm "restore settings" .claude/settings.json
 # A project still running the brief on every message keeps its throttled script.
 older="$tmp/older"
 mkdir -p "$older/.claude" "$older/.scripts"
-git -C "$template" show HEAD:.scripts/session-start.sh > "$older/.scripts/session-start.sh"
-echo '# hourly throttle' >> "$older/.scripts/session-start.sh"
+# A minimal working throttle: one brief, then silence.
+cat > "$older/.scripts/session-start.sh" <<'BRIEF'
+#!/usr/bin/env bash
+seen="$(dirname "$0")/.brief-seen"
+[[ ! -e "$seen" ]] || exit 0
+: > "$seen"
+echo "<session-start-brief>"
+BRIEF
 git -C "$template" show HEAD:.scripts/session-start.sh > "$tmp/brief-now"
 cp "$older/.scripts/session-start.sh" "$template/.scripts/session-start.sh"
 git -C "$template" commit -qm "published throttled brief" .scripts/session-start.sh
@@ -156,6 +162,23 @@ cp "$older/.scripts/session-start.sh" "$tmp/throttled"
 install "$older"
 cmp -s "$older/.scripts/session-start.sh" "$tmp/throttled" || fail "removed the brief throttle"
 grep -q "Move that command to SessionStart" "$tmp/log" || fail "no brief migration advice"
+two_prompts() {
+  rm -f "$1/.scripts/.brief-seen"
+  [[ -n $(bash "$1/.scripts/session-start.sh") && -z $(bash "$1/.scripts/session-start.sh") ]]
+}
+two_prompts "$older" || fail "brief not limited to once"
+
+# The old registration may exist only in the machine's local settings.
+local_app="$tmp/local"
+install "$local_app"
+cp "$tmp/throttled" "$local_app/.scripts/session-start.sh"
+echo '{"hooks":{}}' > "$local_app/.claude/settings.json"
+cp "$older/.claude/settings.json" "$local_app/.claude/settings.local.json"
+cp "$local_app/.claude/settings.local.json" "$tmp/local-settings"
+install "$local_app"
+cmp -s "$local_app/.claude/settings.local.json" "$tmp/local-settings" || fail "changed local settings"
+two_prompts "$local_app" || fail "local settings: removed the brief throttle"
+grep -q "  .claude/settings.local.json" "$tmp/log" || fail "local settings: no migration warning"
 rm "$older/.scripts/session-start.sh"
 install "$older"
 [[ ! -e "$older/.scripts/session-start.sh" ]] || fail "installed an unthrottled brief on every message"
@@ -180,6 +203,18 @@ for case in ".claude/settings.json|check-branch|Claude Code|Write" \
   cmp -s "$wired/$config" "$tmp/custom" || fail "changed custom settings"
   cp "$tmp/config" "$wired/$config"
 done
+# A different script whose name ends the same way is not the guard.
+cp "$wired/.claude/settings.json" "$tmp/config"
+sed 's/guard-destructive\.sh/old-guard-destructive.sh/' "$tmp/config" > "$wired/.claude/settings.json"
+install "$wired"
+grep -q "GUARD NOT WIRED: Claude Code, PreToolUse, Bash" "$tmp/log" || fail "accepted a renamed guard"
+
+# Guards wired only in local settings count.
+cp "$tmp/config" "$wired/.claude/settings.local.json"
+echo '{"hooks":{}}' > "$wired/.claude/settings.json"
+install "$wired"
+if grep -q "GUARD NOT" "$tmp/log"; then fail "ignored guards in local settings"; fi
+rm "$wired/.claude/settings.local.json"
 echo 'not json' > "$wired/.claude/settings.json"
 install "$wired"
 grep -q "GUARD NOT VERIFIED: Claude Code" "$tmp/log" || fail "unreadable settings passed"
@@ -190,5 +225,15 @@ git -C "$tmp/husky" config core.hooksPath .husky
 install "$tmp/husky"
 [[ $(git -C "$tmp/husky" config core.hooksPath) == .husky ]] || fail "replaced project hooks"
 grep -q "NOT active" "$tmp/log" || fail "no hook warning"
+# A symlinked hook is still a hook.
+git init -q "$tmp/linkhook"
+printf '#!/bin/sh\necho ran > "%s"\n' "$tmp/linkhook-ran" > "$tmp/own-hook"
+chmod +x "$tmp/own-hook"
+ln -s "$tmp/own-hook" "$tmp/linkhook/.git/hooks/pre-commit"
+install "$tmp/linkhook"
+grep -q "NOT active" "$tmp/log" || fail "no warning for a symlinked hook"
+git -C "$tmp/linkhook" add -A
+git -C "$tmp/linkhook" commit -qm "chore: scaffold"
+[[ -f "$tmp/linkhook-ran" ]] || fail "symlinked hook stopped running"
 if bash "$template/setup.sh" "$template" 2>/dev/null; then fail "installed into itself"; fi
 echo "Installer: fresh, repeat, update, links, no history and existing hooks passed"
