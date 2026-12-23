@@ -2,6 +2,7 @@
 # The installer must never lose project work. Uses disposable templates and projects.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+root=$PWD
 unset $(git rev-parse --local-env-vars)
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.invalid
@@ -83,12 +84,6 @@ git -C "$tmp/nested" commit -qm "docs: customize"
 (template="$tmp/nested/vendor"; install "$tmp/nested")
 [[ $(cat "$tmp/nested/docs/workflow.md") == project ]] || fail "outer repository history was trusted"
 
-# The brief used to run on every message behind an hourly limit that no longer exists.
-mkdir -p "$tmp/older/.claude"
-echo '{"hooks":{"UserPromptSubmit":[{"hooks":[{"command":"bash .scripts/session-start.sh"}]}]}}' > "$tmp/older/.claude/settings.json"
-install "$tmp/older"
-grep -q "every message" "$tmp/log" || fail "no warning about the old brief hook"
-
 # Only a published version of the same path proves a file is unedited.
 git -C "$template" branch -M main
 git init -q "$tmp/paths"
@@ -138,6 +133,56 @@ install "$legacy"
 git -C "$legacy" add -A
 git -C "$legacy" commit -qm "chore: update workflow" || fail "commit blocked after migration"
 [[ -f "$legacy/custom-ran" ]] || fail "custom check no longer runs"
+
+# Earlier cases appended text to the template's settings. Restore valid JSON.
+cp "$root/.claude/settings.json" "$template/.claude/settings.json"
+git -C "$template" commit -qm "restore settings" .claude/settings.json
+
+# A project still running the brief on every message keeps its throttled script.
+older="$tmp/older"
+mkdir -p "$older/.claude" "$older/.scripts"
+git -C "$template" show HEAD:.scripts/session-start.sh > "$older/.scripts/session-start.sh"
+echo '# hourly throttle' >> "$older/.scripts/session-start.sh"
+git -C "$template" show HEAD:.scripts/session-start.sh > "$tmp/brief-now"
+cp "$older/.scripts/session-start.sh" "$template/.scripts/session-start.sh"
+git -C "$template" commit -qm "published throttled brief" .scripts/session-start.sh
+cp "$tmp/brief-now" "$template/.scripts/session-start.sh"
+git -C "$template" commit -qm "published current brief" .scripts/session-start.sh
+cat > "$older/.claude/settings.json" <<'JSON'
+{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo unrelated"}]}],
+ "UserPromptSubmit":[{"hooks":[{"type":"command","command":"bash .scripts/session-start.sh"}]}]}}
+JSON
+cp "$older/.scripts/session-start.sh" "$tmp/throttled"
+install "$older"
+cmp -s "$older/.scripts/session-start.sh" "$tmp/throttled" || fail "removed the brief throttle"
+grep -q "Move that command to SessionStart" "$tmp/log" || fail "no brief migration advice"
+rm "$older/.scripts/session-start.sh"
+install "$older"
+[[ ! -e "$older/.scripts/session-start.sh" ]] || fail "installed an unthrottled brief on every message"
+grep -q "Move that command to SessionStart" "$tmp/log" || fail "missing brief not flagged"
+
+# Each guard a client does not call is named, without touching custom settings.
+wired="$tmp/wired"
+install "$wired"
+if grep -q "GUARD NOT WIRED" "$tmp/log"; then fail "false guard warning"; fi
+for case in ".claude/settings.json|check-branch|Claude Code|Write" \
+            ".claude/settings.json|guard-destructive|Claude Code|Bash" \
+            ".codex/hooks.json|check-branch|Codex|apply_patch" \
+            ".codex/hooks.json|guard-destructive|Codex|Bash"; do
+  IFS='|' read -r config guard client tool <<< "$case"
+  cp "$wired/$config" "$tmp/config"
+  sed "s/$guard\.sh/my-own.sh/" "$tmp/config" > "$wired/$config"
+  cp "$wired/$config" "$tmp/custom"
+  install "$wired"
+  grep -q "GUARD NOT WIRED: $client, PreToolUse, $tool: $guard.sh" "$tmp/log" || fail "no warning: $case"
+  [[ $(grep -c "GUARD NOT WIRED" "$tmp/log") == $([[ $tool == Write ]] && echo 2 || echo 1) ]] ||
+    fail "extra warnings: $case"
+  cmp -s "$wired/$config" "$tmp/custom" || fail "changed custom settings"
+  cp "$tmp/config" "$wired/$config"
+done
+echo 'not json' > "$wired/.claude/settings.json"
+install "$wired"
+grep -q "GUARD NOT VERIFIED: Claude Code" "$tmp/log" || fail "unreadable settings passed"
 
 # Existing Git hooks keep working.
 git init -q "$tmp/husky"

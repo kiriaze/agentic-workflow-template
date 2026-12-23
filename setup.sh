@@ -40,6 +40,7 @@ case "$target" in
   *) target="${AI_PROJECTS_DIR:-$HOME/Localhost}/$target" ;;
 esac
 
+command -v python3 >/dev/null 2>&1 || { echo "Python 3 is required." >&2; exit 1; }
 template=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 mkdir -p -- "$target"
 cd -- "$target"
@@ -116,11 +117,35 @@ if [[ ${#blockers[@]} -gt 0 ]]; then
   exit 1
 fi
 
+# The old brief ran on every message and limited itself to once an hour. The current script has no
+# limit, so judge by the settings that will be in place afterwards and keep the script that fits them.
+settings=()
+for file in .claude/settings.json .codex/hooks.json; do
+  if will_replace "$file"; then settings+=("$template/$file"); else settings+=("$file"); fi
+done
+old_brief=$(python3 -I - "${settings[@]}" <<'PY'
+import json, sys
+for path in sys.argv[1:]:
+    try:
+        with open(path) as file:
+            groups = json.load(file).get("hooks", {}).get("UserPromptSubmit", [])
+        if any(".scripts/session-start.sh" in hook.get("command", "")
+               for group in groups for hook in group.get("hooks", [])):
+            print(path)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, AttributeError, TypeError):
+        print(path)
+PY
+)
+
 [[ -e .git ]] || git init -q
 
 added=() updated=() kept=()
 for file in "${FILES[@]}"; do
-  if has_link "$file" || ! mkdir -p -- "$(dirname -- "$file")" 2>/dev/null; then
+  if [[ "$file" == .scripts/session-start.sh && -n "$old_brief" ]]; then
+    [[ ! -e "$file" ]] || cmp -s -- "$template/$file" "$file" || kept+=("$file")
+  elif has_link "$file" || ! mkdir -p -- "$(dirname -- "$file")" 2>/dev/null; then
     kept+=("$file")
   elif [[ ! -e "$file" ]]; then
     cp -p -- "$template/$file" "$file"
@@ -190,11 +215,42 @@ fi
 for file in "${RETIRED[@]}"; do
   [[ ! -e "$file" ]] || echo "No longer part of the template, remove it if unused: $file"
 done
-if grep -q session-start.sh .claude/settings.json 2>/dev/null && ! grep -q '"SessionStart"' .claude/settings.json; then
+if [[ -n "$old_brief" ]]; then
   echo
-  echo "WARNING: .claude/settings.json runs the session brief on every message, which wastes tokens."
-  echo "Replace its \"hooks\" with the template's, and keep any hooks of your own."
+  echo "WARNING: the session brief is registered on UserPromptSubmit, or a settings file is unreadable:"
+  printf '%s\n' "$old_brief" | sed 's/^/  /'
+  echo "Move that command to SessionStart, keep your other hooks, then run this command again."
+  if [[ -e .scripts/session-start.sh ]]; then
+    echo "Until then your current .scripts/session-start.sh is kept."
+  else
+    echo ".scripts/session-start.sh was not installed: it would run on every message."
+  fi
 fi
+
+# A guard only works if the client's settings call it. Custom settings are never edited.
+python3 -I - <<'PY'
+import json, re
+problems = []
+for client, path, edits in (("Claude Code", ".claude/settings.json", ("Write", "Edit")),
+                            ("Codex", ".codex/hooks.json", ("apply_patch",))):
+    try:
+        with open(path) as file:
+            groups = json.load(file).get("hooks", {}).get("PreToolUse", [])
+        for tool, guard in [(tool, "check-branch.sh") for tool in edits] + [("Bash", "guard-destructive.sh")]:
+            wired = any(guard in hook.get("command", "")
+                        for group in groups
+                        if group.get("matcher", "") in ("", "*") or re.search(group["matcher"], tool)
+                        for hook in group.get("hooks", []))
+            if not wired:
+                problems.append(f"GUARD NOT WIRED: {client}, PreToolUse, {tool}: {guard} ({path})")
+    except (OSError, ValueError, AttributeError, TypeError, re.error):
+        problems.append(f"GUARD NOT VERIFIED: {client}: could not read {path}")
+if problems:
+    print()
+    print("\n".join(problems))
+    print("Add these hooks from the template's copy of the file, or confirm your own command covers them.")
+    print("This checks registration only. Codex also skips hooks until you trust them with /hooks.")
+PY
 if [[ -n "$hooks_warning" ]]; then
   echo
   echo "WARNING: this project already has Git hooks, so the commit checks are NOT active."
